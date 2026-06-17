@@ -69,35 +69,26 @@ export function FolderExplorer() {
       if (currentUser.role === "admin") data = await getAdminFolders();
       else if (currentUser.role === "employee") data = await getEmployeeFolders();
 
-      const fileLoader = currentUser.role === "admin" ? getAdminFolderFiles : getEmployeeFolderFiles;
-      const foldersWithCounts = await Promise.all(
-        data.map(async (f: any) => {
-          let files: any[] = [];
-          try {
-            files = await fileLoader(Number(f.id));
-          } catch {
-            files = [];
-          }
+      // file_count / total_size are now aggregated server-side, so we no
+      // longer fetch the files of every folder just to count them.
+      const foldersWithCounts = data.map((f: any) => {
+        const ownerName = f.owner_name || (f.owner_id ? `User #${f.owner_id}` : "-");
+        const displayName =
+          currentUser.role === "admin" && f.owner_role === "client" && f.owner_name
+            ? `${f.name} - ${f.owner_name}`
+            : f.name;
 
-          const totalBytes = files.reduce((total, file) => total + (Number(file.size) || 0), 0);
-          const ownerName = f.owner_name || (f.owner_id ? `User #${f.owner_id}` : "-");
-          const displayName =
-            currentUser.role === "admin" && f.owner_role === "client" && f.owner_name
-              ? `${f.name} - ${f.owner_name}`
-              : f.name;
-
-          return {
-            id: String(f.id),
-            name: f.name,
-            displayName,
-            parent_folder_id: f.parent_folder_id ?? null,
-            fileCount: files.length,
-            size: formatBytes(totalBytes),
-            owner: ownerName,
-            updatedAt: f.created_at || "Recent",
-          };
-        }),
-      );
+        return {
+          id: String(f.id),
+          name: f.name,
+          displayName,
+          parent_folder_id: f.parent_folder_id ?? null,
+          fileCount: Number(f.file_count) || 0,
+          size: formatBytes(Number(f.total_size) || 0),
+          owner: ownerName,
+          updatedAt: f.created_at || "Recent",
+        };
+      });
 
       setFolders(foldersWithCounts);
     } catch (err: any) {

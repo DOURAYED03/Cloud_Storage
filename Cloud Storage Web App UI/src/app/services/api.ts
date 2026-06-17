@@ -24,6 +24,8 @@ export interface Folder {
   can_view?: number;
   can_upload?: number;
   can_download?: number;
+  file_count?: number;
+  total_size?: number;
 }
 
 export interface FileItem {
