@@ -123,6 +123,7 @@ class FileController extends BaseApiController
             'path'        => $relativePath,
             'size'        => $file->getSize(),
             'type'        => $file->getClientMimeType(),
+            'created_at'  => date('Y-m-d H:i:s'),
         ];
 
         $fileModel->insert($data);

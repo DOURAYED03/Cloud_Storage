@@ -28,6 +28,7 @@ class FileModel extends TenantModel
         'path',
         'size',
         'type',
+        'created_at',
     ];
 
     // ─────────────────────────────────────────────────────────
