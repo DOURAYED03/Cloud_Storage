@@ -84,4 +84,32 @@ while ($current && $depth < 50) {
 
         return $path;
     }
+
+    /**
+     * Return folders together with their aggregated file count and total
+     * size, computed in a single query. This removes the need for the
+     * caller to issue one "list files" request per folder (N+1).
+     *
+     * Tenant isolation is preserved by applying the same tenant filter as
+     * findAll(). Tenant/columns are referenced through the `folders` table
+     * to avoid ambiguity introduced by the LEFT JOIN on `files`.
+     *
+     * @param  int[]|null $folderIds Optional list to restrict the result set.
+     * @return object[]
+     */
+    public function getFoldersWithCounts(?array $folderIds = null): array
+    {
+        $builder = $this->builder();
+        $this->applyTenantFilter($builder, true);
+
+        $builder->select('folders.*, COUNT(files.id) AS file_count, COALESCE(SUM(files.size), 0) AS total_size')
+                ->join('files', 'files.folder_id = folders.id', 'left')
+                ->groupBy('folders.id');
+
+        if (! empty($folderIds)) {
+            $builder->whereIn('folders.id', $folderIds);
+        }
+
+        return $builder->get()->getResult();
+    }
 }

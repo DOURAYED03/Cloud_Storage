@@ -24,7 +24,7 @@ class FolderController extends BaseApiController
         }
 
         $folderModel = new FolderModel();
-        $folders = $folderModel->findAll();
+        $folders = $folderModel->getFoldersWithCounts();
         $ownerIds = [];
 
         foreach ($folders as $folder) {
@@ -64,6 +64,8 @@ class FolderController extends BaseApiController
                 'owner_name'       => $owner['name'] ?? null,
                 'owner_role'       => $owner['role_name'] ?? null,
                 'created_at'       => $folder->created_at,
+                'file_count'       => (int) ($folder->file_count ?? 0),
+                'total_size'       => (int) ($folder->total_size ?? 0),
             ];
         }
 
@@ -178,11 +180,24 @@ class FolderController extends BaseApiController
                                        ->where('can_view', 1)
                                        ->findAll();
 
-        $folderModel = new FolderModel();
-        $data = [];
+        if (empty($permissions)) {
+            return $this->respondSuccess([]);
+        }
 
+        $folderIds = array_map(static fn ($p) => (int) $p->folder_id, $permissions);
+
+        $folderModel = new FolderModel();
+        $folders     = $folderModel->getFoldersWithCounts($folderIds);
+
+        // Index folders by id for O(1) lookup while rebuilding the payload.
+        $foldersById = [];
+        foreach ($folders as $folder) {
+            $foldersById[(int) $folder->id] = $folder;
+        }
+
+        $data = [];
         foreach ($permissions as $perm) {
-            $folder = $folderModel->find($perm->folder_id);
+            $folder = $foldersById[(int) $perm->folder_id] ?? null;
             if ($folder) {
                 $data[] = [
                     'id'               => (int) $folder->id,
@@ -191,6 +206,8 @@ class FolderController extends BaseApiController
                     'can_view'         => (bool) $perm->can_view,
                     'can_upload'       => (bool) $perm->can_upload,
                     'can_download'     => (bool) $perm->can_download,
+                    'file_count'       => (int) ($folder->file_count ?? 0),
+                    'total_size'       => (int) ($folder->total_size ?? 0),
                 ];
             }
         }
