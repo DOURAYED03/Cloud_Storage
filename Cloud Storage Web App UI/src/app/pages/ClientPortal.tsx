@@ -4,6 +4,9 @@ import { toast } from "sonner";
 import { AppLayout } from "../components/layout/AppLayout";
 import { FolderCard, type FolderItem } from "../components/shared/FolderCard";
 import { useApp } from "../context/AppContext";
+import { useLanguage } from "../context/LanguageContext";
+import { FilePreviewModal } from "../components/shared/FilePreviewModal";
+import { type FileItem } from "../components/shared/FileCard";
 import {
   downloadFile,
   getClientFolders,
@@ -15,10 +18,12 @@ import { formatBytes, mapApiFile, mapApiFolder, sumFileBytes } from "../utils/ap
 
 export function ClientPortal() {
   const { currentUser } = useApp();
+  const { t } = useLanguage();
   const [folders, setFolders] = useState<ApiFolder[]>([]);
   const [apiFiles, setApiFiles] = useState<ApiFileItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
+  const [previewFile, setPreviewFile] = useState<FileItem | null>(null);
   const [activeSection, setActiveSection] = useState<"all" | "recent">("all");
 
   useEffect(() => {
@@ -48,9 +53,9 @@ export function ClientPortal() {
   const sharedFolders: FolderItem[] = useMemo(() => folders.map(mapApiFolder), [folders]);
   const sharedFiles = useMemo(() => apiFiles.map((file) => ({ ...mapApiFile(file), shared: true })), [apiFiles]);
   const quickStats = [
-    { label: "Shared Folders", value: String(sharedFolders.length), color: "var(--cs-blue)" },
-    { label: "Shared Files", value: String(sharedFiles.length), color: "var(--cs-green)" },
-    { label: "Total Size", value: formatBytes(sumFileBytes(apiFiles)), color: "var(--cs-purple)" },
+    { label: t("client_shared_folders"), value: String(sharedFolders.length), color: "var(--cs-blue)" },
+    { label: t("client_shared_files"), value: String(sharedFiles.length), color: "var(--cs-green)" },
+    { label: t("client_total_size"), value: formatBytes(sumFileBytes(apiFiles)), color: "var(--cs-purple)" },
   ];
 
   const filtered = sharedFiles.filter((f) =>
@@ -71,7 +76,7 @@ export function ClientPortal() {
             </div>
             <div>
               <p style={{ fontSize: "11px", color: "rgba(255,255,255,0.5)", textTransform: "uppercase", letterSpacing: "0.1em" }}>
-                Shared with you
+                {t("client_shared_with")}
               </p>
               <p style={{ fontSize: "18px", fontWeight: 700, color: "white" }}>
                 {currentUser?.name ?? "Client Portal"}
@@ -79,7 +84,7 @@ export function ClientPortal() {
             </div>
           </div>
           <p style={{ fontSize: "13px", color: "rgba(255,255,255,0.6)", lineHeight: 1.6 }}>
-            You have secure access to documents shared by your account manager. All downloads are logged for security compliance.
+            {t("client_welcome_desc")}
           </p>
           <div className="flex items-center gap-2 mt-4">
             <span
@@ -87,13 +92,13 @@ export function ClientPortal() {
               style={{ fontSize: "11px", fontWeight: 600, background: "rgba(82,196,26,0.2)", color: "#73d13d" }}
             >
               <span className="w-1.5 h-1.5 rounded-full bg-current" />
-              Secure connection
+              {t("client_secure_conn")}
             </span>
             <span
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-full"
               style={{ fontSize: "11px", fontWeight: 600, background: "rgba(255,255,255,0.1)", color: "rgba(255,255,255,0.7)" }}
             >
-              Read-only access
+              {t("client_readonly")}
             </span>
           </div>
         </div>
@@ -113,7 +118,7 @@ export function ClientPortal() {
           <div>
             <div className="flex items-center gap-2 mb-4">
               <Folder size={16} style={{ color: "var(--cs-blue)" }} />
-              <p style={{ fontSize: "14px", fontWeight: 600 }}>Shared Folders</p>
+              <p style={{ fontSize: "14px", fontWeight: 600 }}>{t("client_shared_folders")}</p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {sharedFolders.map((folder) => (
@@ -139,7 +144,7 @@ export function ClientPortal() {
                     boxShadow: activeSection === "all" ? "0 1px 3px rgba(0,0,0,0.08)" : "none",
                   }}
                 >
-                  All Files ({sharedFiles.length})
+                  {t("client_all_files")} ({sharedFiles.length})
                 </button>
                 <button
                   onClick={() => setActiveSection("recent")}
@@ -153,7 +158,7 @@ export function ClientPortal() {
                   }}
                 >
                   <Clock size={11} className="inline mr-1" style={{ verticalAlign: "-1px" }} />
-                  Recent
+                  {t("recent")}
                 </button>
               </div>
             </div>
@@ -162,7 +167,7 @@ export function ClientPortal() {
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search..."
+                placeholder={t("search_placeholder")}
                 className="pl-8 pr-3 py-1.5 rounded-xl border border-border bg-card text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
                 style={{ fontSize: "12.5px", width: "140px" }}
               />
@@ -172,7 +177,7 @@ export function ClientPortal() {
           <div className="space-y-2">
             {loading ? (
               <div className="py-10 text-center" style={{ fontSize: "13px", color: "var(--muted-foreground)" }}>
-                Loading shared files...
+                {t("client_loading")}
               </div>
             ) : filtered.map((file) => (
               <div
@@ -193,11 +198,11 @@ export function ClientPortal() {
                 </div>
                 <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
                   <button
-                    onClick={() => toast.info(`Previewing "${file.name}"`)}
+                    onClick={() => setPreviewFile(file)}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border hover:bg-accent transition-colors"
                     style={{ fontSize: "12px" }}
                   >
-                    <Eye size={13} /> Preview
+                    <Eye size={13} /> {t("preview")}
                   </button>
                   <button
                     onClick={async () => {
@@ -210,7 +215,7 @@ export function ClientPortal() {
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-white hover:opacity-90 transition-opacity"
                     style={{ background: "var(--cs-blue)", fontSize: "12px" }}
                   >
-                    <Download size={13} /> Download
+                    <Download size={13} /> {t("download")}
                   </button>
                 </div>
                 {/* Always-visible download on mobile */}
@@ -233,8 +238,8 @@ export function ClientPortal() {
             {!loading && filtered.length === 0 && (
               <div className="py-10 text-center" style={{ fontSize: "13px", color: "var(--muted-foreground)" }}>
                 {sharedFolders.length > 0
-                  ? "No files in your shared folders yet."
-                  : "No folders or files have been shared with you yet."}
+                  ? t("client_no_files_yet")
+                  : t("client_no_files_shared")}
               </div>
             )}
           </div>
@@ -245,7 +250,7 @@ export function ClientPortal() {
           <div className="px-5 py-4 border-b border-border" style={{ background: "var(--muted)" }}>
             <p style={{ fontSize: "14px", fontWeight: 600 }}>
               <Clock size={14} className="inline mr-2" style={{ verticalAlign: "-2px", color: "var(--muted-foreground)" }} />
-              Your Recent Activity
+              {t("client_recent_activity")}
             </p>
           </div>
           <div className="divide-y divide-border">
@@ -259,7 +264,7 @@ export function ClientPortal() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <p style={{ fontSize: "12.5px" }}>
-                    <span style={{ color: "var(--muted-foreground)" }}>Available </span>
+                    <span style={{ color: "var(--muted-foreground)" }}>{t("client_available")} </span>
                     <span style={{ fontWeight: 500 }}>{file.name}</span>
                   </p>
                 </div>
@@ -275,9 +280,9 @@ export function ClientPortal() {
           style={{ background: "var(--muted)", borderColor: "var(--border)" }}
         >
           <div>
-            <p style={{ fontSize: "13.5px", fontWeight: 600 }}>Need more files?</p>
+            <p style={{ fontSize: "13.5px", fontWeight: 600 }}>{t("client_need_more")}</p>
             <p style={{ fontSize: "12px", color: "var(--muted-foreground)", marginTop: "2px" }}>
-              Contact your account manager to request additional documents.
+              {t("client_need_more_desc")}
             </p>
           </div>
           <button
@@ -285,10 +290,11 @@ export function ClientPortal() {
             className="px-4 py-2 rounded-xl border border-border bg-card hover:bg-accent transition-colors"
             style={{ fontSize: "13px", fontWeight: 500 }}
           >
-            Contact Support
+            {t("admin_contact_support")}
           </button>
         </div>
       </div>
+      <FilePreviewModal file={previewFile} onClose={() => setPreviewFile(null)} />
     </AppLayout>
   );
 }

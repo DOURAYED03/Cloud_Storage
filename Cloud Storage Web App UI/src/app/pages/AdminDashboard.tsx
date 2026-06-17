@@ -8,9 +8,13 @@ import { AppLayout } from "../components/layout/AppLayout";
 import { useApp } from "../context/AppContext";
 import { FilePreviewModal } from "../components/shared/FilePreviewModal";
 import { useEffect, useMemo, useState } from "react";
+import { useLanguage } from "../context/LanguageContext";
+
 import type { FileItem } from "../components/shared/FileCard";
 import { getAdminOverview, getVisibleFiles, type AdminOverview, type FileItem as ApiFileItem } from "../services/api";
 import { formatBytes, mapApiFile, sumFileBytes } from "../utils/apiData";
+import { useNavigate } from "react-router-dom";
+
 
 const STATUS_STYLES: Record<string, { bg: string; color: string; label: string }> = {
   success: { bg: "rgba(82,196,26,0.1)", color: "var(--cs-green)", label: "Success" },
@@ -41,7 +45,9 @@ const CustomTooltip = ({ active, payload, label }: any) => {
 };
 
 export function AdminDashboard() {
+  const { t } = useLanguage();
   const { currentUser } = useApp();
+  const navigate = useNavigate();
   const [previewFile, setPreviewFile] = useState<FileItem | null>(null);
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [apiFiles, setApiFiles] = useState<ApiFileItem[]>([]);
@@ -99,9 +105,9 @@ export function AdminDashboard() {
     <AppLayout>
       <div className="max-w-7xl mx-auto space-y-5">
         {/* Welcome + Security score */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-4">
           <div
-            className="lg:col-span-2 rounded-2xl p-6 flex items-center justify-between relative overflow-hidden"
+             className="rounded-2xl p-6 flex items-center justify-between relative overflow-hidden"
             style={{ background: "linear-gradient(135deg, var(--cs-blue) 0%, #0050b3 100%)" }}
           >
             <div className="absolute inset-0 opacity-5">
@@ -112,21 +118,22 @@ export function AdminDashboard() {
             </div>
             <div className="relative">
               <p style={{ fontSize: "11px", color: "rgba(255,255,255,0.6)", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: "6px" }}>
-                Welcome back
+                {t('admin.dashboard.welcome_back')}
               </p>
-              <p style={{ fontSize: "22px", fontWeight: 800, color: "white" }}>{currentUser?.name ?? "Administrator"}</p>
+              <p style={{ fontSize: "22px", fontWeight: 800, color: "white" }}>{currentUser?.name ?? t('role.admin')}</p>
               <p style={{ fontSize: "13px", color: "rgba(255,255,255,0.7)", marginTop: "4px" }}>
-                {loading ? "Loading live workspace data..." : "System data is loaded from the API"}
+                {loading ? t('admin.dashboard.loading_live') : t('admin.dashboard.api_loaded')}
               </p>
               <div className="flex items-center gap-3 mt-4">
                 <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-full" style={{ background: "rgba(255,255,255,0.15)", fontSize: "12px", color: "white" }}>
                   <span className="w-1.5 h-1.5 rounded-full bg-green-400" />
-                  {totalUsers} Active Users
+                  {totalUsers} {t('admin.dashboard.active_users')}
                 </span>
                 <span className="px-3 py-1.5 rounded-full" style={{ background: "rgba(255,255,255,0.15)", fontSize: "12px", color: "white" }}>
-                  {overview?.counts.files ?? apiFiles.length} Files
+                  {overview?.counts.files ?? apiFiles.length} {t('admin.dashboard.files')}
                 </span>
               </div>
+
             </div>
             <div className="relative hidden sm:block">
               <div className="w-20 h-20 rounded-full border-4 border-white/20 flex items-center justify-center" style={{ background: "rgba(255,255,255,0.1)" }}>
@@ -139,47 +146,14 @@ export function AdminDashboard() {
           </div>
 
           {/* Security score */}
-          <div className="bg-card border border-border rounded-2xl p-5 flex flex-col">
-            <div className="flex items-center justify-between mb-3">
-              <p style={{ fontSize: "13.5px", fontWeight: 600 }}>Security Score</p>
-              <Shield size={15} style={{ color: "var(--cs-green)" }} />
-            </div>
-            <div className="flex-1 flex items-center justify-center">
-              <div className="relative w-28 h-28">
-                <ResponsiveContainer width="100%" height="100%">
-                  <RadialBarChart cx="50%" cy="50%" innerRadius="65%" outerRadius="90%" data={[{ value: 87 }]} startAngle={90} endAngle={-270}>
-                    <RadialBar dataKey="value" fill="#52c41a" background={{ fill: "var(--muted)" }} cornerRadius={6} />
-                  </RadialBarChart>
-                </ResponsiveContainer>
-                <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <p style={{ fontSize: "24px", fontWeight: 800, color: "var(--cs-green)" }}>87</p>
-                  <p style={{ fontSize: "10px", color: "var(--muted-foreground)" }}>/ 100</p>
-                </div>
-              </div>
-            </div>
-            <div className="space-y-2 mt-3">
-              {[
-                { label: "2FA Enabled", ok: true },
-                { label: "Audit Logging", ok: true },
-                { label: "IP Restriction", ok: false },
-              ].map((item) => (
-                <div key={item.label} className="flex items-center justify-between">
-                  <p style={{ fontSize: "12px", color: "var(--muted-foreground)" }}>{item.label}</p>
-                  <span style={{ fontSize: "11px", fontWeight: 600, color: item.ok ? "var(--cs-green)" : "var(--cs-yellow)" }}>
-                    {item.ok ? "✓ Active" : "○ Off"}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
         </div>
 
         {/* Stats row */}
         <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-          <StatsCard title="Total Users" value={String(totalUsers)} subtitle={`${overview?.users.admin ?? 0} Admins · ${overview?.users.employee ?? 0} Employees · ${overview?.users.client ?? 0} Clients`} icon={<Users size={18} />} iconBg="var(--cs-blue)" />
-          <StatsCard title="Total Files" value={String(overview?.counts.files ?? apiFiles.length)} subtitle={`${overview?.counts.folders ?? 0} folders`} icon={<FileText size={18} />} iconBg="var(--cs-green)" />
-          <StatsCard title="Storage Used" value={formatBytes(totalBytes)} subtitle="Calculated from stored files" icon={<HardDrive size={18} />} iconBg="var(--cs-orange)" trend={{ value: `${storagePercent}%`, up: false }} />
-          <StatsCard title="Activity Logs" value={String(overview?.counts.logs ?? 0)} subtitle="Events recorded by API" icon={<Upload size={18} />} iconBg="var(--cs-purple)" />
+          <StatsCard title={t("admin_total_users")} value={String(totalUsers)} subtitle={`${overview?.users.admin ?? 0} ${t("role.admin")}s · ${overview?.users.employee ?? 0} ${t("role.employee")}s · ${overview?.users.client ?? 0} ${t("role.client")}s`} icon={<Users size={18} />} iconBg="var(--cs-blue)" />
+          <StatsCard title={t("admin_total_files")} value={String(overview?.counts.files ?? apiFiles.length)} subtitle={`${overview?.counts.folders ?? 0} ${t("nav_admin_folders").toLowerCase()}`} icon={<FileText size={18} />} iconBg="var(--cs-green)" />
+          <StatsCard title={t("admin_storage_used")} value={formatBytes(totalBytes)} subtitle={t("admin_calculated_from")} icon={<HardDrive size={18} />} iconBg="var(--cs-orange)" trend={{ value: `${storagePercent}%`, up: false }} />
+          <StatsCard title={t("admin_activity_logs")} value={String(overview?.counts.logs ?? 0)} subtitle={t("admin_events_recorded")} icon={<Upload size={18} />} iconBg="var(--cs-purple)" />
         </div>
 
         {/* Charts row */}
@@ -188,11 +162,11 @@ export function AdminDashboard() {
           <div className="lg:col-span-2 bg-card border border-border rounded-xl p-5">
             <div className="flex items-center justify-between mb-5">
               <div>
-                <p style={{ fontSize: "14px", fontWeight: 600 }}>Storage Trend</p>
-                <p style={{ fontSize: "11px", color: "var(--muted-foreground)" }}>6-month usage history</p>
+                <p style={{ fontSize: "14px", fontWeight: 600 }}>{t("admin_storage_trend")}</p>
+                <p style={{ fontSize: "11px", color: "var(--muted-foreground)" }}>{t("admin_usage_history")}</p>
               </div>
               <span className="px-2.5 py-1 rounded-full" style={{ fontSize: "11px", fontWeight: 600, background: "rgba(22,119,255,0.1)", color: "var(--cs-blue)" }}>
-                Live total
+                {t("admin_live_total")}
               </span>
             </div>
             <ResponsiveContainer width="100%" height={180}>
@@ -204,7 +178,7 @@ export function AdminDashboard() {
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                <XAxis dataKey="month" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} axisLine={false} tickLine={false} />
+                <XAxis dataKey="day" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} axisLine={false} tickLine={false} />
                 <YAxis tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} axisLine={false} tickLine={false} unit="G" />
                 <Tooltip content={<CustomTooltip />} />
                 <Area type="monotone" dataKey="used" name="Used (GB)" stroke="#1677FF" strokeWidth={2.5} fill="url(#usedGrad)" />
@@ -212,7 +186,7 @@ export function AdminDashboard() {
             </ResponsiveContainer>
             <div className="mt-4 pt-4 border-t border-border">
               <div className="flex items-center justify-between mb-2">
-                <span style={{ fontSize: "12px", color: "var(--muted-foreground)" }}>{formatBytes(totalBytes)} used of 600 GB</span>
+                <span style={{ fontSize: "12px", color: "var(--muted-foreground)" }}>{formatBytes(totalBytes)} {t("admin_used_of")} 600 GB</span>
                 <span style={{ fontSize: "12px", fontWeight: 700, color: storagePercent > 80 ? "var(--cs-red)" : "var(--cs-blue)" }}>{storagePercent}%</span>
               </div>
               <div className="h-2.5 rounded-full overflow-hidden" style={{ background: "var(--muted)" }}>
@@ -230,8 +204,8 @@ export function AdminDashboard() {
 
           {/* Role distribution */}
           <div className="bg-card border border-border rounded-xl p-5">
-            <p style={{ fontSize: "14px", fontWeight: 600, marginBottom: "4px" }}>User Roles</p>
-            <p style={{ fontSize: "11px", color: "var(--muted-foreground)", marginBottom: "16px" }}>{totalUsers} total members</p>
+            <p style={{ fontSize: "14px", fontWeight: 600, marginBottom: "4px" }}>{t("admin_user_roles")}</p>
+            <p style={{ fontSize: "11px", color: "var(--muted-foreground)", marginBottom: "16px" }}>{totalUsers} {t("admin_total_members")}</p>
             <ResponsiveContainer width="100%" height={150}>
               <PieChart>
                 <Pie data={roleDistData} cx="50%" cy="50%" innerRadius={42} outerRadius={68} paddingAngle={4} dataKey="value">
@@ -245,7 +219,7 @@ export function AdminDashboard() {
                 <div key={d.name} className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full" style={{ background: d.color }} />
-                    <span style={{ fontSize: "12.5px" }}>{d.name}</span>
+                    <span style={{ fontSize: "12.5px" }}>{t('role.' + d.name.toLowerCase())}</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <div className="w-16 h-1.5 rounded-full" style={{ background: "var(--muted)" }}>
@@ -265,17 +239,17 @@ export function AdminDashboard() {
           <div className="lg:col-span-2 bg-card border border-border rounded-xl p-5">
             <div className="flex items-center justify-between mb-5">
               <div>
-                <p style={{ fontSize: "14px", fontWeight: 600 }}>Weekly Activity</p>
-                <p style={{ fontSize: "11px", color: "var(--muted-foreground)" }}>Uploads vs downloads this week</p>
+                <p style={{ fontSize: "14px", fontWeight: 600 }}>{t("admin_weekly_activity")}</p>
+                <p style={{ fontSize: "11px", color: "var(--muted-foreground)" }}>{t("admin_uploads_vs")}</p>
               </div>
               <div className="flex items-center gap-3">
                 <div className="flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full" style={{ background: "var(--cs-blue)" }} />
-                  <span style={{ fontSize: "11px", color: "var(--muted-foreground)" }}>Uploads</span>
+                  <span style={{ fontSize: "11px", color: "var(--muted-foreground)" }}>{t("admin_uploads")}</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full" style={{ background: "var(--cs-green)" }} />
-                  <span style={{ fontSize: "11px", color: "var(--muted-foreground)" }}>Downloads</span>
+                  <span style={{ fontSize: "11px", color: "var(--muted-foreground)" }}>{t("admin_downloads")}</span>
                 </div>
               </div>
             </div>
@@ -285,15 +259,15 @@ export function AdminDashboard() {
                 <XAxis dataKey="day" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} axisLine={false} tickLine={false} />
                 <YAxis tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} axisLine={false} tickLine={false} />
                 <Tooltip content={<CustomTooltip />} cursor={{ fill: "var(--muted)", opacity: 0.5, radius: 4 }} />
-                <Bar dataKey="uploads" name="Uploads" fill="var(--cs-blue)" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="downloads" name="Downloads" fill="var(--cs-green)" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="uploads" name={t("admin_uploads")} fill="var(--cs-blue)" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="downloads" name={t("admin_downloads")} fill="var(--cs-green)" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
 
           {/* Storage by type */}
           <div className="bg-card border border-border rounded-xl p-5">
-            <p style={{ fontSize: "14px", fontWeight: 600, marginBottom: "4px" }}>By File Type</p>
+            <p style={{ fontSize: "14px", fontWeight: 600, marginBottom: "4px" }}>{t("admin_by_file_type")}</p>
             <p style={{ fontSize: "11px", color: "var(--muted-foreground)", marginBottom: "16px" }}>{formatBytes(totalBytes)} total</p>
             <div className="space-y-3">
               {storageBreakdown.map((item) => (
@@ -327,8 +301,14 @@ export function AdminDashboard() {
           {/* Recent Uploads */}
           <div className="bg-card border border-border rounded-xl overflow-hidden">
             <div className="flex items-center justify-between px-5 py-4 border-b border-border">
-              <p style={{ fontSize: "14px", fontWeight: 600 }}>Recent Uploads</p>
-              <button style={{ fontSize: "12px", color: "var(--cs-blue)" }} className="hover:underline">View all</button>
+              <p style={{ fontSize: "14px", fontWeight: 600 }}>{t("admin_recent_uploads")}</p>
+              <button
+  onClick={() => navigate("/admin/files")}
+  style={{ fontSize: "12px", color: "var(--cs-blue)" }}
+  className="hover:underline"
+>
+  {t("admin_view_all")}
+</button>
             </div>
             <div className="divide-y divide-border">
               {recentUploads.map((f) => (
@@ -341,7 +321,7 @@ export function AdminDashboard() {
                     <p style={{ fontSize: "11px", color: "var(--muted-foreground)" }}>{f.owner} · {f.size}</p>
                   </div>
                   <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <button onClick={() => setPreviewFile(f)} className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground" title="Preview">
+                    <button onClick={() => setPreviewFile(f)} className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground" title={t("preview")}>
                       <Eye size={12} />
                     </button>
                   </div>
@@ -354,8 +334,14 @@ export function AdminDashboard() {
           {/* Recent Activities */}
           <div className="bg-card border border-border rounded-xl overflow-hidden">
             <div className="flex items-center justify-between px-5 py-4 border-b border-border">
-              <p style={{ fontSize: "14px", fontWeight: 600 }}>Recent Activity</p>
-              <button style={{ fontSize: "12px", color: "var(--cs-blue)" }} className="hover:underline">View logs</button>
+              <p style={{ fontSize: "14px", fontWeight: 600 }}>{t("admin_recent_activity")}</p>
+              <button
+  onClick={() => navigate("/admin/logs")}
+  style={{ fontSize: "12px", color: "var(--cs-blue)" }}
+  className="hover:underline"
+>
+  {t("admin_view_all")}
+</button>
             </div>
             <div className="divide-y divide-border">
               {recentActivities.map((a, i) => {
@@ -377,7 +363,7 @@ export function AdminDashboard() {
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="px-2 py-0.5 rounded-full" style={{ fontSize: "10px", fontWeight: 600, background: s.bg, color: s.color }}>
-                        {s.label}
+                        {t(s.label.toLowerCase()) || s.label}
                       </span>
                       <span style={{ fontSize: "11px", color: "var(--muted-foreground)" }}>{new Date(a.created_at).toLocaleDateString()}</span>
                     </div>

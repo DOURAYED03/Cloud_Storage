@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
-import { Search, Plus, Filter, Edit3, Trash2, Shield, ChevronDown } from "lucide-react";
+import { Search, Plus, Filter, Edit3, Trash2, Shield } from "lucide-react";
 import { toast } from "sonner";
 import { AppLayout } from "../components/layout/AppLayout";
 import { AddUserModal } from "../components/shared/AddUserModal";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog";
 import { PermissionModal } from "../components/shared/PermissionModal";
+import { EditUserModal } from "../components/shared/EditUserModal";
 import { type Role } from "../context/AppContext";
+import { useLanguage } from "../context/LanguageContext";
 import { deleteAdminUser, getAdminUsers, type AdminUser } from "../services/api";
 import { formatDate } from "../utils/apiData";
+
 
 export interface ManagedUser {
   id: string;
@@ -26,8 +29,8 @@ const ROLE_STYLES: Record<Role, { bg: string; color: string }> = {
 };
 
 const STATUS_STYLES = {
-  active: { bg: "rgba(82,196,26,0.1)", color: "var(--cs-green)", label: "Active" },
-  inactive: { bg: "rgba(255,77,79,0.1)", color: "var(--cs-red)", label: "Inactive" },
+  active: { bg: "rgba(82,196,26,0.1)", color: "var(--cs-green)" },
+  inactive: { bg: "rgba(255,77,79,0.1)", color: "var(--cs-red)" },
 };
 
 function Avatar({ name, role }: { name: string; role: Role }) {
@@ -43,6 +46,7 @@ function Avatar({ name, role }: { name: string; role: Role }) {
 }
 
 export function UserManagement() {
+  const { t } = useLanguage();
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
@@ -50,6 +54,8 @@ export function UserManagement() {
   const [deleteTarget, setDeleteTarget] = useState<ManagedUser | null>(null);
   const [permTarget, setPermTarget] = useState<ManagedUser | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
+  const [editTarget, setEditTarget] = useState<ManagedUser | null>(null);
+
 
   const loadUsers = async () => {
     setLoading(true);
@@ -64,7 +70,7 @@ export function UserManagement() {
         createdAt: formatDate(user.created_at),
       })));
     } catch (err: any) {
-      toast.error(err.message || "Failed to load users");
+      toast.error(err.message || t("toast_failed_load_users"));
       setUsers([]);
     } finally {
       setLoading(false);
@@ -88,10 +94,10 @@ export function UserManagement() {
     try {
       await deleteAdminUser(Number(deleteTarget.id), deleteTarget.role);
       setUsers((prev) => prev.filter((u) => u.id !== deleteTarget.id));
-      toast.success(`${deleteTarget.name} has been removed`);
+      toast.success(t("toast_user_removed").replace("{name}", deleteTarget.name));
       setDeleteTarget(null);
     } catch (err: any) {
-      toast.error(err.message || "Delete failed");
+      toast.error(err.message || t("toast_delete_failed"));
     }
   };
 
@@ -105,14 +111,18 @@ export function UserManagement() {
           : u,
       ),
     );
-    toast.success(`${user.name}'s account ${user.status === "active" ? "deactivated" : "activated"}`);
+    toast.success(
+      user.status === "active"
+        ? t("toast_account_deactivated").replace("{name}", user.name)
+        : t("toast_account_activated").replace("{name}", user.name)
+    );
   };
 
   const roleFilters: Array<{ label: string; value: Role | "all" }> = [
-    { label: "All", value: "all" },
-    { label: "Admin", value: "admin" },
-    { label: "Employee", value: "employee" },
-    { label: "Client", value: "client" },
+    { label: t("filter_all"), value: "all" },
+    { label: t("role.admin"), value: "admin" },
+    { label: t("role.employee"), value: "employee" },
+    { label: t("role.client"), value: "client" },
   ];
 
   return (
@@ -122,7 +132,9 @@ export function UserManagement() {
         <div className="flex flex-col sm:flex-row sm:items-center gap-3">
           <div className="flex-1">
             <p style={{ fontSize: "13px", color: "var(--muted-foreground)" }}>
-              {filtered.length} of {users.length} users
+              {t("users_of_users_count")
+                .replace("{filtered}", String(filtered.length))
+                .replace("{total}", String(users.length))}
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -132,7 +144,7 @@ export function UserManagement() {
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search users..."
+                placeholder={t("search_users_placeholder")}
                 className="pl-9 pr-4 py-2 rounded-xl border border-border bg-card text-foreground placeholder:text-muted-foreground outline-none focus:border-primary transition-colors"
                 style={{ fontSize: "13px", width: "200px" }}
               />
@@ -142,7 +154,7 @@ export function UserManagement() {
               className="flex items-center gap-2 px-4 py-2 rounded-xl text-white hover:opacity-90 transition-opacity"
               style={{ background: "var(--cs-blue)", fontSize: "13px", fontWeight: 500 }}
             >
-              <Plus size={15} /> Add User
+              <Plus size={15} /> {t("add_user")}
             </button>
           </div>
 
@@ -180,7 +192,7 @@ export function UserManagement() {
               background: "var(--muted)",
             }}
           >
-            {["Name", "Email", "Role", "Status", "Created", "Actions"].map((h) => (
+            {[t("col_name"), t("col_email"), t("col_role"), t("col_status"), t("col_created"), t("col_actions")].map((h) => (
               <p key={h} style={{ fontSize: "11px", fontWeight: 600, color: "var(--muted-foreground)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
                 {h}
               </p>
@@ -191,11 +203,11 @@ export function UserManagement() {
           <div className="divide-y divide-border">
             {loading ? (
               <div className="py-12 text-center" style={{ color: "var(--muted-foreground)", fontSize: "13px" }}>
-                Loading users...
+                {t("loading_users")}
               </div>
             ) : filtered.length === 0 ? (
               <div className="py-12 text-center" style={{ color: "var(--muted-foreground)", fontSize: "13px" }}>
-                No users found matching your search.
+                {t("no_users_found")}
               </div>
             ) : (
               filtered.map((user) => {
@@ -226,16 +238,21 @@ export function UserManagement() {
                       className="inline-flex items-center px-2.5 py-1 rounded-full w-fit"
                       style={{ fontSize: "11px", fontWeight: 600, background: rs.bg, color: rs.color }}
                     >
-                      {user.role.charAt(0).toUpperCase() + user.role.slice(1)}
+                      {t("role." + user.role)}
                     </span>
 
                     {/* Status toggle */}
                     <button
                       onClick={() => toggleStatus(user)}
                       className="inline-flex items-center px-2.5 py-1 rounded-full w-fit cursor-pointer hover:opacity-80 transition-opacity"
-                      style={{ fontSize: "11px", fontWeight: 600, background: ss.bg, color: ss.color }}
+                      style={{
+                        fontSize: "11px",
+                        fontWeight: 600,
+                        background: ss.bg,
+                        color: user.status === "active" ? "var(--cs-green)" : "var(--cs-red)"
+                      }}
                     >
-                      {ss.label}
+                      {user.status === "active" ? t("status_active") : t("status_inactive")}
                     </button>
 
                     {/* Date */}
@@ -244,21 +261,22 @@ export function UserManagement() {
                     {/* Actions */}
                     <div className="flex items-center gap-1">
                       <button
-                        title="Edit user"
-                        onClick={() => toast.info(`Edit: ${user.name}`)}
+                        title={t("edit_user")}
+                        onClick={() => setEditTarget(user)}
                         className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
                       >
                         <Edit3 size={13} />
                       </button>
+
                       <button
-                        title="Assign Permissions"
+                        title={t("assign_permissions")}
                         onClick={() => setPermTarget(user)}
                         className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
                       >
                         <Shield size={13} />
                       </button>
                       <button
-                        title="Delete user"
+                        title={t("delete_user")}
                         onClick={() => setDeleteTarget(user)}
                         className="p-1.5 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
                       >
@@ -274,7 +292,7 @@ export function UserManagement() {
           {/* Pagination */}
           <div className="flex items-center justify-between px-5 py-3 border-t border-border" style={{ background: "var(--muted)" }}>
             <p style={{ fontSize: "12px", color: "var(--muted-foreground)" }}>
-              Showing {filtered.length} results
+              {t("showing_results").replace("{count}", String(filtered.length))}
             </p>
             <div className="flex items-center gap-1">
               {[1, 2, 3].map((p) => (
@@ -297,9 +315,9 @@ export function UserManagement() {
 
       <ConfirmDialog
         open={!!deleteTarget}
-        title="Delete User"
-        message={`Are you sure you want to delete ${deleteTarget?.name}? This action cannot be undone and will revoke all their access.`}
-        confirmLabel="Delete User"
+        title={t("delete_user_title")}
+        message={t("delete_user_confirm_msg").replace("{name}", deleteTarget?.name ?? "")}
+        confirmLabel={t("delete_user_title")}
         danger
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}
@@ -317,7 +335,15 @@ export function UserManagement() {
         onClose={() => setShowAddModal(false)}
         onSuccess={loadUsers}
       />
+
+      <EditUserModal
+        open={!!editTarget}
+        user={editTarget}
+        onClose={() => setEditTarget(null)}
+        onSuccess={loadUsers}
+      />
     </AppLayout>
   );
 }
+
 

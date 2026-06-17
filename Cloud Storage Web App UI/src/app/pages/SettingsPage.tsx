@@ -1,33 +1,20 @@
-import { useState } from "react";
-import { Shield, Bell, Palette, Database, Users, Key, Server, Save } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Shield, Palette, Save, User, Eye, EyeOff, HelpCircle } from "lucide-react";
 import { toast } from "sonner";
 import { AppLayout } from "../components/layout/AppLayout";
 import { useApp } from "../context/AppContext";
+import { useLanguage } from "../context/LanguageContext";
+import { updateProfile } from "../services/api";
+import axios from "axios";
 
-type SettingSection = "general" | "security" | "notifications" | "storage" | "appearance";
+type SettingSection = "profile" | "security" | "appearance" | "help";
 
-const SECTIONS: Array<{ id: SettingSection; label: string; icon: React.ReactNode }> = [
-  { id: "general", label: "General", icon: <Server size={15} /> },
-  { id: "security", label: "Security", icon: <Shield size={15} /> },
-  { id: "notifications", label: "Notifications", icon: <Bell size={15} /> },
-  { id: "storage", label: "Storage", icon: <Database size={15} /> },
-  { id: "appearance", label: "Appearance", icon: <Palette size={15} /> },
+const SECTIONS: Array<{ id: SettingSection; icon: React.ReactNode }> = [
+  { id: "profile", icon: <User size={15} /> },
+  { id: "security", icon: <Shield size={15} /> },
+  { id: "appearance", icon: <Palette size={15} /> },
+  { id: "help", icon: <HelpCircle size={15} /> },
 ];
-
-function Toggle({ checked, onChange }: { checked: boolean; onChange: () => void }) {
-  return (
-    <button
-      onClick={onChange}
-      className="relative w-10 h-[22px] rounded-full transition-all duration-200 shrink-0"
-      style={{ background: checked ? "var(--cs-blue)" : "var(--switch-background)" }}
-    >
-      <span
-        className="absolute top-[3px] left-[3px] w-4 h-4 rounded-full bg-white shadow-sm transition-transform duration-200"
-        style={{ transform: checked ? "translateX(18px)" : "translateX(0)" }}
-      />
-    </button>
-  );
-}
 
 function SettingRow({ label, description, children }: { label: string; description?: string; children: React.ReactNode }) {
   return (
@@ -42,50 +29,133 @@ function SettingRow({ label, description, children }: { label: string; descripti
 }
 
 export function SettingsPage() {
-  const { theme, toggleTheme } = useApp();
-  const [activeSection, setActiveSection] = useState<SettingSection>("general");
+  const { theme, toggleTheme, currentUser } = useApp();
 
-  // State for various settings
-  const [settings, setSettings] = useState({
-    companyName: "Digital Bundle ",
-    storageDomain: "----------",
-    maxUploadSize: "50",
-    sessionTimeout: "300",
-    twoFactor: "not available",
-    auditLogs: false,
-    passwordExpiry: false,
-    ipRestriction: false,
-    emailNotif: false,
-    uploadAlert: true,
-    loginAlert: true,
-    weeklyReport: false,
-    autoArchive: true,
-    deduplication: true,
-    compression: false,
-    backupEnabled: true,
-  });
+  // Language
+  const { language, setLanguage, t, isRtl } = useLanguage();
 
-  const toggle = (key: keyof typeof settings) => {
-    setSettings((prev) => ({ ...prev, [key]: !prev[key] }));
+  const [activeSection, setActiveSection] = useState<SettingSection>("profile");
+
+  // Profile Form
+  const [profileName, setProfileName] = useState("");
+  const [profileEmail, setProfileEmail] = useState("");
+  const [profileLoading, setProfileLoading] = useState(false);
+
+  // Initialize profile form with current user data
+  useEffect(() => {
+    if (currentUser) {
+      setProfileName(currentUser.user_name || "");
+    }
+  }, [currentUser]);
+
+  // Password change form
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [pwLoading, setPwLoading] = useState(false);
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [passwordStrength, setPasswordStrength] = useState(0);
+  const calculateStrength = (pwd: string) => {
+    let score = 0;
+    if (pwd.length > 5) score++;
+    if (pwd.length > 8) score++;
+    if (/[A-Z]/.test(pwd)) score++;
+    if (/[0-9]/.test(pwd)) score++;
+    return Math.min(score, 4);
   };
 
-  const handleSave = () => {
-    toast.success("Settings saved successfully");
+  const handleUpdateProfile = async () => {
+    if (!profileName || !profileEmail) {
+      toast.error(t("toast_name_email_req"));
+      return;
+    }
+    
+    setProfileLoading(true);
+    try {
+      await updateProfile(profileName, profileEmail);
+      toast.success(t("toast_profile_updated"));
+    } catch (e: any) {
+      toast.error(e.message || t("toast_failed_update_profile"));
+    } finally {
+      setProfileLoading(false);
+    }
+  };
+
+  const handleChangePassword = async () => {
+    if (pwLoading) return;
+
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      toast.error(t("toast_fill_pw_fields"));
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      toast.error(t("toast_pw_mismatch"));
+      return;
+    }
+
+    setPwLoading(true);
+    try {
+      const res = await axios.post(
+        'http://localhost:8081/api/settings/change-password',
+        {
+          current_password: currentPassword,
+          new_password: newPassword,
+          confirm_password: confirmPassword,
+        },
+        { withCredentials: true },
+      );
+
+      const payload = res.data;
+      if (payload?.status === 'success') {
+        toast.success(payload.message || t("toast_pw_updated"));
+        setCurrentPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+      } else {
+        toast.error(payload?.message || t("toast_failed_update_pw"));
+      }
+    } catch (e: any) {
+      const message = e?.response?.data?.message || e?.message || t("toast_failed_update_pw");
+      toast.error(message);
+    } finally {
+      setPwLoading(false);
+    }
+  };
+
+  const getSectionLabel = (id: SettingSection) => {
+    switch (id) {
+      case "profile":
+        return t("admin_profile");
+      case "security":
+        return t("admin_security");
+      case "appearance":
+        return t("admin_appearance");
+      case "help":
+        return t("admin_help");
+    }
   };
 
   return (
     <AppLayout>
-      <div className="max-w-5xl mx-auto space-y-5">
+      <div className="flex flex-col max-w-5xl ml-6 space-y-5 p-6 flex-1 h-full">
+        <div className="mb-6">
+          <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">{t("page.admin.settings.title")}</h1>
+          <p className="text-gray-500 dark:text-gray-400">{t("page.admin.settings.subtitle")}</p>
+        </div>
+
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-5">
           {/* Section nav */}
-          <div className="lg:col-span-1 bg-card border border-border rounded-xl overflow-hidden h-fit">
+          <div className="lg:col-span-1 bg-card border border-border rounded-xl overflow-hidden h-fit shadow-sm">
             {SECTIONS.map((s) => (
               <button
                 key={s.id}
                 onClick={() => setActiveSection(s.id)}
-                className="w-full flex items-center gap-2.5 px-4 py-3 text-left transition-colors border-b border-border last:border-0"
+                className="w-full flex items-center gap-2.5 px-4 py-3 text-left transition-colors border-b border-border last:border-0 hover:bg-muted/50"
                 style={{
-                  fontSize: "13px",
+                  fontSize: "14px",
                   fontWeight: activeSection === s.id ? 600 : 400,
                   background: activeSection === s.id ? "var(--cs-blue-light)" : "transparent",
                   color: activeSection === s.id ? "var(--cs-blue)" : "var(--foreground)",
@@ -94,205 +164,249 @@ export function SettingsPage() {
                 <span style={{ color: activeSection === s.id ? "var(--cs-blue)" : "var(--muted-foreground)" }}>
                   {s.icon}
                 </span>
-                {s.label}
+                {getSectionLabel(s.id)}
               </button>
             ))}
           </div>
 
           {/* Content */}
-          <div className="lg:col-span-3 bg-card border border-border rounded-xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-border" style={{ background: "var(--muted)" }}>
-              <p style={{ fontSize: "15px", fontWeight: 600 }}>
-                {SECTIONS.find((s) => s.id === activeSection)?.label} Settings
+          <div className="lg:col-span-3 bg-card border border-border rounded-xl overflow-hidden shadow-sm">
+            <div className="px-6 py-4 border-b border-border bg-muted/30">
+              <p className="text-lg font-semibold text-foreground">
+                {getSectionLabel(activeSection)}
               </p>
             </div>
 
             <div className="px-6 py-2">
-              {activeSection === "general" && (
-                <>
-                  <SettingRow label="Company Name" description="Displayed in the app header and emails">
+              {/* Profile Form */}
+          {activeSection === "profile" && (
+            <div className="py-4">
+              <p className="text-sm font-semibold mb-4 text-foreground">{t("admin_personal_info")}</p>
+              <div className="space-y-6 max-w-md">
+                {/* Full Name */}
+                <div>
+                  <label className="block text-xs text-muted-foreground mb-1" htmlFor="profileName">{t("admin_full_name")}</label>
+                  <input
+                    id="profileName"
+                    type="text"
+                    value={profileName}
+                    onChange={(e) => setProfileName(e.target.value)}
+                    placeholder="John Doe"
+                    className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground placeholder:text-muted-foreground focus:border-primary transition-colors"
+                  />
+                </div>
+                {/* Email */}
+                <div>
+                  <label className="block text-xs text-muted-foreground mb-1" htmlFor="profileEmail">{t("email")}</label>
+                  <input
+                    id="profileEmail"
+                    type="email"
+                    value={profileEmail}
+                    onChange={(e) => setProfileEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground placeholder:text-muted-foreground focus:border-primary transition-colors"
+                  />
+                </div>
+                {/* Role (read‑only) */}
+                <div>
+                  <label className="block text-xs text-muted-foreground mb-1" htmlFor="role">{t("col_role")}</label>
+                  <input
+                    id="role"
+                    type="text"
+                    value={currentUser?.user_role ? t("role." + currentUser.user_role) : "Unknown"}
+                    disabled
+                    className="w-full px-3 py-2 rounded-lg border border-border bg-muted text-muted-foreground cursor-not-allowed capitalize"
+                  />
+                </div>
+                {/* Save button */}
+                <div className="pt-2">
+                  <button
+                    onClick={handleUpdateProfile}
+                    disabled={profileLoading}
+                    className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-white hover:opacity-90 transition-opacity disabled:opacity-60"
+                    style={{ background: "var(--cs-blue)", fontSize: "14px", fontWeight: 500 }}
+                  >
+                    <Save size={15} /> {profileLoading ? t("admin_saving") : t("admin_save_profile")}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Password Change Form */}
+          {activeSection === "security" && (
+            <div className="py-4">
+              <p className="text-sm font-semibold mb-4 text-foreground">{t("admin_change_password")}</p>
+              <div className="space-y-6 max-w-md">
+                {/* Current Password */}
+                <div>
+                  <label className="block text-xs text-muted-foreground mb-1" htmlFor="currentPassword">{t("admin_current_password")}</label>
+                  <div className="relative">
                     <input
-                      value={settings.companyName}
-                      onChange={(e) => setSettings((p) => ({ ...p, companyName: e.target.value }))}
-                      className="px-3 py-1.5 rounded-lg border border-border bg-background text-foreground outline-none focus:border-primary"
-                      style={{ fontSize: "13px", width: "200px" }}
+                      id="currentPassword"
+                      type={showCurrentPassword ? "text" : "password"}
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground placeholder:text-muted-foreground focus:border-primary transition-colors"
                     />
-                  </SettingRow>
-                  <SettingRow label="Storage Domain" description="Internal hostname for your CloudStore instance">
+                    <button
+                      type="button"
+                      onClick={() => setShowCurrentPassword(!showCurrentPassword)}
+                      className="absolute inset-y-0 right-3 flex items-center text-muted-foreground"
+                    >
+                      {showCurrentPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                    </button>
+                  </div>
+                </div>
+                {/* New Password */}
+                <div>
+                  <label className="block text-xs text-muted-foreground mb-1" htmlFor="newPassword">{t("admin_new_password")}</label>
+                  <div className="relative">
                     <input
-                      value={settings.storageDomain}
-                      onChange={(e) => setSettings((p) => ({ ...p, storageDomain: e.target.value }))}
-                      className="px-3 py-1.5 rounded-lg border border-border bg-background text-foreground outline-none focus:border-primary"
-                      style={{ fontSize: "13px", width: "200px", fontFamily: "monospace" }}
+                      id="newPassword"
+                      type={showNewPassword ? "text" : "password"}
+                      value={newPassword}
+                      onChange={(e) => {
+                        setNewPassword(e.target.value);
+                        setPasswordStrength(calculateStrength(e.target.value));
+                      }}
+                      className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground placeholder:text-muted-foreground focus:border-primary transition-colors"
                     />
-                  </SettingRow>
-                  <SettingRow label="Max Upload Size (MB)" description="Maximum file size allowed per upload">
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="number"
-                        value={settings.maxUploadSize}
-                        onChange={(e) => setSettings((p) => ({ ...p, maxUploadSize: e.target.value }))}
-                        className="px-3 py-1.5 rounded-lg border border-border bg-background text-foreground outline-none focus:border-primary"
-                        style={{ fontSize: "13px", width: "100px" }}
-                      />
-                      <span style={{ fontSize: "12px", color: "var(--muted-foreground)" }}>MB</span>
+                    <div className="mt-1 flex items-center space-x-2">
+                      <div className="flex-1 h-2 bg-muted rounded">
+                        <div
+                          className="h-2 rounded"
+                          style={{
+                            width: `${(passwordStrength / 4) * 100}%`,
+                            background:
+                              passwordStrength === 0
+                                ? "var(--cs-red)"
+                                : passwordStrength === 1
+                                ? "var(--cs-red)"
+                                : passwordStrength === 2
+                                ? "var(--cs-orange)"
+                                : passwordStrength === 3
+                                ? "var(--cs-yellow)"
+                                : "var(--cs-green)",
+                          }}
+                        />
+                      </div>
+                      <span className="text-xs font-medium" style={{ color: "var(--muted-foreground)" }}>
+                        {passwordStrength === 0
+                          ? t("pw_strength_0")
+                          : passwordStrength === 1
+                          ? t("pw_strength_1")
+                          : passwordStrength === 2
+                          ? t("pw_strength_2")
+                          : passwordStrength === 3
+                          ? t("pw_strength_3")
+                          : t("pw_strength_4")}
+                      </span>
                     </div>
-                  </SettingRow>
-                  <SettingRow label="Session Timeout" description="Auto-logout inactive users after this many minutes">
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="number"
-                        value={settings.sessionTimeout}
-                        onChange={(e) => setSettings((p) => ({ ...p, sessionTimeout: e.target.value }))}
-                        className="px-3 py-1.5 rounded-lg border border-border bg-background text-foreground outline-none focus:border-primary"
-                        style={{ fontSize: "13px", width: "100px" }}
-                      />
-                      <span style={{ fontSize: "12px", color: "var(--muted-foreground)" }}>min</span>
-                    </div>
-                  </SettingRow>
-                </>
-              )}
-
-              {activeSection === "security" && (
-                <>
-                  <SettingRow label="Two-Factor Authentication" description="Require 2FA for all admin accounts">
-                    <Toggle checked={settings.twoFactor} onChange={() => toggle("twoFactor")} />
-                  </SettingRow>
-                  <SettingRow label="Full Audit Logging" description="Log all user actions including file views">
-                    <Toggle checked={settings.auditLogs} onChange={() => toggle("auditLogs")} />
-                  </SettingRow>
-                  <SettingRow label="Password Expiry" description="Force password reset every 90 days">
-                    <Toggle checked={settings.passwordExpiry} onChange={() => toggle("passwordExpiry")} />
-                  </SettingRow>
-                  <SettingRow label="IP Restriction" description="Restrict access to company IP ranges only">
-                    <Toggle checked={settings.ipRestriction} onChange={() => toggle("ipRestriction")} />
-                  </SettingRow>
-                  <SettingRow label="API Key" description="Use this key for integrations">
-                    <div className="flex items-center gap-2">
-                      <code
-                        className="px-3 py-1.5 rounded-lg border border-border"
-                        style={{ fontSize: "11px", fontFamily: "monospace", background: "var(--muted)", color: "var(--muted-foreground)" }}
-                      >
-                        cs_prod_••••••••••••••
-                      </code>
-                      <button
-                        onClick={() => toast.success("Key copied!")}
-                        className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground"
-                      >
-                        <Key size={13} />
-                      </button>
-                    </div>
-                  </SettingRow>
-                </>
-              )}
-
-              {activeSection === "notifications" && (
-                <>
-                  <SettingRow label="Email Notifications" description="Receive email alerts for important events">
-                    <Toggle checked={settings.emailNotif} onChange={() => toggle("emailNotif")} />
-                  </SettingRow>
-                  <SettingRow label="Upload Alerts" description="Notify when large files are uploaded">
-                    <Toggle checked={settings.uploadAlert} onChange={() => toggle("uploadAlert")} />
-                  </SettingRow>
-                  <SettingRow label="Failed Login Alerts" description="Alert on suspicious login attempts">
-                    <Toggle checked={settings.loginAlert} onChange={() => toggle("loginAlert")} />
-                  </SettingRow>
-                  <SettingRow label="Weekly Usage Report" description="Receive a weekly storage and activity summary">
-                    <Toggle checked={settings.weeklyReport} onChange={() => toggle("weeklyReport")} />
-                  </SettingRow>
-                </>
-              )}
-
-              {activeSection === "storage" && (
-                <>
-                  <SettingRow label="Auto-Archive Old Files" description="Move files older than 12 months to archive tier">
-                    <Toggle checked={settings.autoArchive} onChange={() => toggle("autoArchive")} />
-                  </SettingRow>
-                  <SettingRow label="Deduplication" description="Detect and remove duplicate files automatically">
-                    <Toggle checked={settings.deduplication} onChange={() => toggle("deduplication")} />
-                  </SettingRow>
-                  <SettingRow label="File Compression" description="Compress files to save storage space">
-                    <Toggle checked={settings.compression} onChange={() => toggle("compression")} />
-                  </SettingRow>
-                  <SettingRow label="Automatic Backup" description="Daily backup to secondary storage location">
-                    <Toggle checked={settings.backupEnabled} onChange={() => toggle("backupEnabled")} />
-                  </SettingRow>
-                  <SettingRow label="Storage Quota" description="Total allocated storage capacity">
-                    <div className="text-right">
-                      <p style={{ fontSize: "13.5px", fontWeight: 600 }}>600 GB</p>
-                      <p style={{ fontSize: "11px", color: "var(--muted-foreground)" }}>410 GB used (68%)</p>
-                    </div>
-                  </SettingRow>
-                </>
-              )}
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword(!showNewPassword)}
+                      className="absolute inset-y-0 right-3 flex items-center text-muted-foreground"
+                    >
+                      {showNewPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                    </button>
+                  </div>
+                </div>
+                {/* Confirm New Password */}
+                <div>
+                  <label className="block text-xs text-muted-foreground mb-1" htmlFor="confirmPassword">{t("admin_confirm_password")}</label>
+                  <div className="relative">
+                    <input
+                      id="confirmPassword"
+                      type={"password"}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground placeholder:text-muted-foreground focus:border-primary transition-colors"
+                    />
+                  </div>
+                </div>
+                {/* Update button */}
+                <div className="pt-2">
+                  <button
+                    onClick={handleChangePassword}
+                    disabled={pwLoading}
+                    className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-white hover:opacity-90 transition-opacity disabled:opacity-60"
+                    style={{ background: "var(--cs-blue)", fontSize: "14px", fontWeight: 500 }}
+                  >
+                    <Save size={15} /> {pwLoading ? t("admin_updating") : t("admin_update_password")}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
               {activeSection === "appearance" && (
-                <>
-                  <SettingRow label="Theme" description="Choose between light and dark mode">
+                <div className="py-2 pb-6 space-y-2">
+                  <SettingRow label={t("admin_theme")} description={t("admin_theme_desc")}>
                     <div className="flex items-center gap-1 bg-muted rounded-xl p-1">
                       <button
                         onClick={() => theme !== "light" && toggleTheme()}
-                        className="px-3 py-1.5 rounded-lg transition-all"
+                        className="px-4 py-1.5 rounded-lg transition-all"
                         style={{
-                          fontSize: "12.5px",
+                          fontSize: "13px",
                           fontWeight: theme === "light" ? 600 : 400,
                           background: theme === "light" ? "var(--card)" : "transparent",
                           color: theme === "light" ? "var(--foreground)" : "var(--muted-foreground)",
                           boxShadow: theme === "light" ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
                         }}
                       >
-                        Light
+                        {t("light_mode")}
                       </button>
                       <button
                         onClick={() => theme !== "dark" && toggleTheme()}
-                        className="px-3 py-1.5 rounded-lg transition-all"
+                        className="px-4 py-1.5 rounded-lg transition-all"
                         style={{
-                          fontSize: "12.5px",
+                          fontSize: "13px",
                           fontWeight: theme === "dark" ? 600 : 400,
                           background: theme === "dark" ? "var(--card)" : "transparent",
                           color: theme === "dark" ? "var(--foreground)" : "var(--muted-foreground)",
                           boxShadow: theme === "dark" ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
                         }}
                       >
-                        Dark
+                        {t("dark_mode")}
                       </button>
                     </div>
                   </SettingRow>
-                  <SettingRow label="Primary Color" description="Accent color used throughout the app">
-                    <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded-full" style={{ background: "var(--cs-blue)" }} />
-                      <span style={{ fontSize: "12.5px", fontFamily: "monospace" }}>#1677FF</span>
-                    </div>
-                  </SettingRow>
-                  <SettingRow label="Sidebar" description="Default sidebar state on page load">
+
+                  <SettingRow label={t("language")} description={t("select_language")}>
                     <select
-                      className="px-3 py-1.5 rounded-lg border border-border bg-background text-foreground outline-none"
-                      style={{ fontSize: "12.5px" }}
+                      value={language}
+                      onChange={(e) => setLanguage(e.target.value as any)}
+                      className="px-3 py-1.5 rounded-xl border border-border bg-card text-foreground outline-none focus:border-primary cursor-pointer"
+                      style={{ fontSize: "13px" }}
                     >
-                      <option>Expanded</option>
-                      <option>Collapsed</option>
+                      <option value="en">{t("english")}</option>
+                      <option value="fr">{t("french")}</option>
+                      <option value="ar">{t("arabic")}</option>
                     </select>
                   </SettingRow>
-                </>
+                </div>
+              )}
+
+              {/* Help & Support Section */}
+              {activeSection === "help" && (
+                <div className="py-4">
+                  <p className="text-sm font-semibold mb-4 text-foreground">{t("admin_help")}</p>
+                  <div className="space-y-4 max-w-md">
+                    <SettingRow label={t("admin_docs")} description={t("admin_docs_desc")}>
+                      <a href="https://example.com/docs" target="_blank" rel="noopener noreferrer" className="text-sm text-primary underline">{t("admin_view_docs")}</a>
+                    </SettingRow>
+                    <SettingRow label={t("admin_contact_support")} description={t("admin_support_desc")}>
+                      <a href="mailto:support@example.com" className="text-sm text-primary underline">{t("admin_support_email")}</a>
+                    </SettingRow>
+                    <SettingRow label={t("admin_enterprise")} description={t("admin_enterprise_desc")}>
+                      <a href="https://digitalbundle.tn/" target="_blank" rel="noopener noreferrer" className="text-sm text-primary underline">{t("admin_enterprise_link")}</a>
+                    </SettingRow>
+                  </div>
+                </div>
               )}
             </div>
-
-            {/* Save button */}
-            <div className="flex justify-end px-6 py-4 border-t border-border" style={{ background: "var(--muted)" }}>
-              <button
-                onClick={handleSave}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-white hover:opacity-90 transition-opacity"
-                style={{ background: "var(--cs-blue)", fontSize: "13.5px", fontWeight: 500 }}
-              >
-                <Save size={15} /> Save Changes
-              </button>
-            </div>
           </div>
-        </div>
-
-        {/* Version info */}
-        <div className="text-center" style={{ fontSize: "12px", color: "var(--muted-foreground)" }}>
-          CloudStore Enterprise v2.4.1 · © 2026 Digital bundle · All rights reserved
         </div>
       </div>
     </AppLayout>

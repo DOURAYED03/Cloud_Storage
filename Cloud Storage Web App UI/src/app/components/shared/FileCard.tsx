@@ -1,4 +1,4 @@
-import { FileText, FileImage, FileVideo, FileArchive, Download, MoreHorizontal, Eye, Trash2 } from "lucide-react";
+import { FileText, FileImage, FileArchive, Download, MoreHorizontal, Eye, Trash2 } from "lucide-react";
 import { useState } from "react";
 export interface FileItem {
   id: string;
@@ -8,12 +8,12 @@ export interface FileItem {
   owner: string;
   uploadedAt: string;
   shared?: boolean;
+  canDownload?: boolean;
 }
 
 const TYPE_CONFIG = {
   pdf: { icon: <FileText size={20} />, color: "var(--cs-red)", bg: "rgba(255,77,79,0.1)", label: "PDF" },
   image: { icon: <FileImage size={20} />, color: "var(--cs-blue)", bg: "rgba(22,119,255,0.1)", label: "Image" },
-  video: { icon: <FileVideo size={20} />, color: "var(--cs-purple)", bg: "rgba(114,46,209,0.1)", label: "Video" },
   archive: { icon: <FileArchive size={20} />, color: "var(--cs-orange)", bg: "rgba(250,140,22,0.1)", label: "Archive" },
   doc: { icon: <FileText size={20} />, color: "var(--cs-cyan)", bg: "rgba(19,194,194,0.1)", label: "Doc" },
   sheet: { icon: <FileText size={20} />, color: "var(--cs-green)", bg: "rgba(82,196,26,0.1)", label: "Sheet" },
@@ -32,6 +32,8 @@ interface FileCardProps {
 export function FileCard({ file, view = "grid", canDownload = true, onDownload, onDelete, onPreview }: FileCardProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const cfg = TYPE_CONFIG[file?.type as keyof typeof TYPE_CONFIG] ?? TYPE_CONFIG.other;
+  // Only show download if the file explicitly allows it
+  const showDownload = canDownload && (file?.canDownload === true) && onDownload;
 
   if (view === "list") { 
     return (
@@ -57,7 +59,7 @@ export function FileCard({ file, view = "grid", canDownload = true, onDownload, 
               <Eye size={14} />
             </button>
           )}
-          {canDownload && onDownload && (
+          {showDownload && (
             <button onClick={() => onDownload(file)} className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground transition-colors">
               <Download size={14} />
             </button>
@@ -94,7 +96,7 @@ export function FileCard({ file, view = "grid", canDownload = true, onDownload, 
                     <Eye size={13} /> Preview
                   </button>
                 )}
-                {canDownload && onDownload && (
+                {showDownload && (
                   <button onClick={() => { onDownload(file); setMenuOpen(false); }} className="w-full flex items-center gap-2 px-3 py-2 hover:bg-accent text-left" style={{ fontSize: "13px" }}>
                     <Download size={13} /> Download
                   </button>

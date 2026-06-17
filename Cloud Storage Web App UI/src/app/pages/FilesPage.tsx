@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Search, Filter, Download, Trash2, Eye, Upload, Grid3x3, List,
-  FileText, FileImage, FileVideo, FileArchive, SlidersHorizontal
+  FileText, FileImage, FileSpreadsheet , FileArchive, SlidersHorizontal
 } from "lucide-react";
 import { toast } from "sonner";
 import { AppLayout } from "../components/layout/AppLayout";
@@ -12,29 +12,31 @@ import { ConfirmDialog } from "../components/shared/ConfirmDialog";
 import { FilePreviewModal } from "../components/shared/FilePreviewModal";
 import { deleteAdminFile, downloadFile, getVisibleFiles, type FileItem as ApiFileItem } from "../services/api";
 import { useApp } from "../context/AppContext";
+import { useLanguage } from "../context/LanguageContext";
 import { formatBytes, mapApiFile } from "../utils/apiData";
 
-type FileType = "all" | "pdf" | "image" | "video" | "archive" | "doc" | "sheet";
+type FileType = "all" | "pdf" | "image" | "sheet" | "archive" | "doc" | "sheet";
 type SortBy = "name" | "size" | "date" | "owner";
 
-const TYPE_TABS: Array<{ type: FileType; label: string; icon: React.ReactNode }> = [
-  { type: "all", label: "All Files", icon: <FileText size={13} /> },
-  { type: "pdf", label: "PDFs", icon: <FileText size={13} /> },
-  { type: "image", label: "Images", icon: <FileImage size={13} /> },
-  { type: "video", label: "Videos", icon: <FileVideo size={13} /> },
-  { type: "archive", label: "Archives", icon: <FileArchive size={13} /> },
-  { type: "doc", label: "Docs", icon: <FileText size={13} /> },
+const TYPE_TABS: Array<{ type: FileType; labelKey: string; icon: React.ReactNode }> = [
+  { type: "all", labelKey: "files_all_files", icon: <FileText size={13} /> },
+  { type: "pdf", labelKey: "files_pdfs", icon: <FileText size={13} /> },
+  { type: "image", labelKey: "files_images", icon: <FileImage size={13} /> },
+  { type: "sheet", labelKey: "files_sheets", icon: <FileSpreadsheet size={13} /> },
+  { type: "archive", labelKey: "files_archives", icon: <FileArchive size={13} /> },
+  { type: "doc", labelKey: "files_docs", icon: <FileText size={13} /> },
 ];
 
 const TYPE_STAT_CONFIG = [
-  { type: "pdf" as FileType, label: "PDFs", color: "var(--cs-red)" },
-  { type: "image" as FileType, label: "Images", color: "var(--cs-blue)" },
-  { type: "video" as FileType, label: "Videos", color: "var(--cs-purple)" },
-  { type: "archive" as FileType, label: "Archives", color: "var(--cs-orange)" },
+  { type: "pdf" as FileType, labelKey: "files_pdfs", color: "var(--cs-red)" },
+  { type: "image" as FileType, labelKey: "files_images", color: "var(--cs-blue)" },
+  { type: "sheet" as FileType, labelKey: "files_sheets", color: "var(--cs-purple)" },
+  { type: "archive" as FileType, labelKey: "files_archives", color: "var(--cs-orange)" },
 ];
 
 export function FilesPage() {
   const { currentUser } = useApp();
+  const { t } = useLanguage();
   const [apiFiles, setApiFiles] = useState<ApiFileItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
@@ -122,7 +124,7 @@ export function FilesPage() {
             >
               <div className="flex items-center justify-between mb-2">
                 <span style={{ fontSize: "11px", fontWeight: 700, color: s.color, textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                  {s.label}
+                  {t(s.labelKey)}
                 </span>
                 <span
                   className="px-1.5 py-0.5 rounded"
@@ -141,20 +143,20 @@ export function FilesPage() {
         <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
           {/* Type tabs */}
           <div className="flex items-center gap-1 bg-muted p-1 rounded-xl overflow-x-auto">
-            {TYPE_TABS.map((t) => (
+            {TYPE_TABS.map((tab) => (
               <button
-                key={t.type}
-                onClick={() => setTypeFilter(t.type)}
+                key={tab.type}
+                onClick={() => setTypeFilter(tab.type)}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg whitespace-nowrap transition-all"
                 style={{
                   fontSize: "12px",
-                  fontWeight: typeFilter === t.type ? 600 : 400,
-                  background: typeFilter === t.type ? "var(--card)" : "transparent",
-                  color: typeFilter === t.type ? "var(--foreground)" : "var(--muted-foreground)",
-                  boxShadow: typeFilter === t.type ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
+                  fontWeight: typeFilter === tab.type ? 600 : 400,
+                  background: typeFilter === tab.type ? "var(--card)" : "transparent",
+                  color: typeFilter === tab.type ? "var(--foreground)" : "var(--muted-foreground)",
+                  boxShadow: typeFilter === tab.type ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
                 }}
               >
-                {t.label}
+                {t(tab.labelKey)}
               </button>
             ))}
           </div>
@@ -166,7 +168,7 @@ export function FilesPage() {
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search files..."
+                placeholder={t("search_placeholder")}
                 className="pl-9 pr-4 py-2 rounded-xl border border-border bg-card text-foreground placeholder:text-muted-foreground outline-none focus:border-primary transition-colors"
                 style={{ fontSize: "12.5px", width: "180px" }}
               />
@@ -179,10 +181,10 @@ export function FilesPage() {
               className="px-3 py-2 rounded-xl border border-border bg-card text-foreground outline-none focus:border-primary cursor-pointer"
               style={{ fontSize: "12.5px" }}
             >
-              <option value="date">Sort: Date</option>
-              <option value="name">Sort: Name</option>
-              <option value="size">Sort: Size</option>
-              <option value="owner">Sort: Owner</option>
+              <option value="date">{t("files_sort_date")}</option>
+              <option value="name">{t("files_sort_name")}</option>
+              <option value="size">{t("files_sort_size")}</option>
+              <option value="owner">{t("files_sort_owner")}</option>
             </select>
 
             {/* View toggle */}
@@ -208,7 +210,7 @@ export function FilesPage() {
               className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-white hover:opacity-90 transition-opacity"
               style={{ background: "var(--cs-blue)", fontSize: "13px", fontWeight: 500 }}
             >
-              <Upload size={14} /> Upload
+              <Upload size={14} /> {t("upload_file")}
             </button>
           </div>
         </div>
@@ -220,7 +222,7 @@ export function FilesPage() {
             style={{ background: "rgba(22,119,255,0.05)", borderColor: "rgba(22,119,255,0.3)" }}
           >
             <p style={{ fontSize: "13px", fontWeight: 500, color: "var(--cs-blue)" }}>
-              {selectedFiles.size} file{selectedFiles.size > 1 ? "s" : ""} selected
+              {selectedFiles.size} {selectedFiles.size > 1 ? t("files_files_count") : t("files_file_count")} {t("files_selected")}
             </p>
             <div className="flex items-center gap-2">
               <button
@@ -241,20 +243,20 @@ export function FilesPage() {
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border hover:bg-accent transition-colors"
                 style={{ fontSize: "12px" }}
               >
-                <Download size={13} /> Download
+                <Download size={13} /> {t("download")}
               </button>
               <button
                 onClick={bulkDelete}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors"
                 style={{ fontSize: "12px", background: "rgba(255,77,79,0.1)", color: "var(--cs-red)" }}
               >
-                <Trash2 size={13} /> Delete
+                <Trash2 size={13} /> {t("delete")}
               </button>
               <button
                 onClick={() => setSelectedFiles(new Set())}
                 style={{ fontSize: "12px", color: "var(--muted-foreground)" }}
               >
-                Clear
+                {t("cancel")}
               </button>
             </div>
           </div>
@@ -263,20 +265,20 @@ export function FilesPage() {
         {/* File count */}
         <div className="flex items-center justify-between">
           <p style={{ fontSize: "12.5px", color: "var(--muted-foreground)" }}>
-            {filtered.length} file{filtered.length !== 1 ? "s" : ""}
-            {typeFilter !== "all" && ` · filtered by ${typeFilter}`}
+            {filtered.length} {filtered.length !== 1 ? t("files_files_count") : t("files_file_count")}
+            {typeFilter !== "all" && ` · ${t("files_selected")} ${t(TYPE_TABS.find(x => x.type === typeFilter)?.labelKey || "")}`}
           </p>
         </div>
 
         {/* Files */}
         {loading ? (
           <div className="py-12 text-center" style={{ color: "var(--muted-foreground)", fontSize: "13px" }}>
-            Loading files...
+            {t("files_loading")}
           </div>
         ) : filtered.length === 0 ? (
           <EmptyState
-            title="No files found"
-            description={search ? `No files matching "${search}"` : "Upload files to get started."}
+            title={t("files_no_files")}
+            description={search ? `${t("files_no_files_matching")} "${search}"` : t("files_upload_started")}
             icon={<FileText size={28} />}
             action={
               <button
@@ -284,7 +286,7 @@ export function FilesPage() {
                 className="px-4 py-2 rounded-xl text-white text-sm"
                 style={{ background: "var(--cs-blue)" }}
               >
-                Upload Files
+                {t("upload_file")}
               </button>
             }
           />
@@ -304,7 +306,7 @@ export function FilesPage() {
                   else setSelectedFiles(new Set());
                 }}
               />
-              {["Name", "Type", "Size", "Owner", "Date"].map((h) => (
+              {[t("files_col_name"), t("files_col_type"), t("files_col_size"), t("files_col_owner"), t("files_col_date")].map((h) => (
                 <p key={h} style={{ fontSize: "11px", fontWeight: 600, color: "var(--muted-foreground)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
                   {h}
                 </p>
@@ -315,10 +317,9 @@ export function FilesPage() {
                 const TYPE_COLORS: Record<string, { color: string; bg: string; label: string }> = {
                   pdf: { color: "var(--cs-red)", bg: "rgba(255,77,79,0.1)", label: "PDF" },
                   image: { color: "var(--cs-blue)", bg: "rgba(22,119,255,0.1)", label: "IMG" },
-                  video: { color: "var(--cs-purple)", bg: "rgba(114,46,209,0.1)", label: "VID" },
+                  "sheet": { color: "var(--cs-purple)", bg: "rgba(114,46,209,0.1)", label: "XLSX" },
                   archive: { color: "var(--cs-orange)", bg: "rgba(250,140,22,0.1)", label: "ZIP" },
                   doc: { color: "var(--cs-cyan)", bg: "rgba(19,194,194,0.1)", label: "DOC" },
-                  sheet: { color: "var(--cs-green)", bg: "rgba(82,196,26,0.1)", label: "XLS" },
                   other: { color: "var(--muted-foreground)", bg: "var(--muted)", label: "FILE" },
                 };
                 const tc = TYPE_COLORS[file.type] ?? TYPE_COLORS.other;
@@ -357,7 +358,7 @@ export function FilesPage() {
                     <p style={{ fontSize: "12.5px", color: "var(--muted-foreground)" }}>{file.size}</p>
                     <p style={{ fontSize: "12.5px", color: "var(--muted-foreground)" }}>{file.owner}</p>
                     <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button onClick={() => setPreviewFile(file)} className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground" title="Preview">
+                      <button onClick={() => setPreviewFile(file)} className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground" title={t("preview")}>
                         <Eye size={13} />
                       </button>
                       <button onClick={async () => {
@@ -366,10 +367,10 @@ export function FilesPage() {
                         } catch (e) {
                           toast.error('Download failed');
                         }
-                      }} className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground" title="Download">
+                      }} className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground hover:text-foreground" title={t("download")}>
                         <Download size={13} />
                       </button>
-                      <button onClick={() => setDeleteTarget(file)} className="p-1.5 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive" title="Delete">
+                      <button onClick={() => setDeleteTarget(file)} className="p-1.5 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive" title={t("delete")}>
                         <Trash2 size={13} />
                       </button>
                     </div>
@@ -403,9 +404,9 @@ export function FilesPage() {
       <UploadModal open={uploadOpen} onClose={() => setUploadOpen(false)} onSuccess={loadFiles} />
       <ConfirmDialog
         open={!!deleteTarget}
-        title="Delete File"
-        message={`Delete "${deleteTarget?.name}"? This cannot be undone.`}
-        confirmLabel="Delete"
+        title={t("files_delete_title")}
+        message={t("files_delete_message").replace("{name}", deleteTarget?.name || "")}
+        confirmLabel={t("delete")}
         danger
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}

@@ -57,13 +57,14 @@ export const mapApiFile = (file: ApiFileItem): UIFileItem => ({
   size: formatBytes(file.size),
   owner: file.owner_name || "-",
   uploadedAt: formatDate(file.created_at),
+  canDownload: file.can_download !== undefined ? !!file.can_download : undefined,
 });
 
-export const mapApiFolder = (folder: Folder): UIFolderItem => ({
+export const mapApiFolder = (folder: Folder, files: ApiFileItem[] = []): UIFolderItem => ({
   id: String(folder.id),
   name: folder.name,
-  fileCount: 0,
-  size: "-",
+  fileCount: files.length,
+  size: files.length ? formatBytes(sumFileBytes(files)) : "0 B",
   owner: folder.owner_name || (folder.owner_id ? `User #${folder.owner_id}` : "-"),
   updatedAt: formatDate(folder.created_at),
   shared: Boolean(folder.can_view),

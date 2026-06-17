@@ -1,4 +1,5 @@
 import { AlertTriangle, X } from "lucide-react";
+import { useLanguage } from "../../context/LanguageContext";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -15,12 +16,13 @@ export function ConfirmDialog({
   open,
   title,
   message,
-  confirmLabel = "Confirm",
-  cancelLabel = "Cancel",
+  confirmLabel,
+  cancelLabel,
   danger = false,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const { t } = useLanguage();
   if (!open) return null;
 
   return (
@@ -48,7 +50,7 @@ export function ConfirmDialog({
             className="flex-1 py-2.5 rounded-lg border border-border hover:bg-accent transition-colors"
             style={{ fontSize: "13.5px", fontWeight: 500 }}
           >
-            {cancelLabel}
+            {cancelLabel || t("cancel")}
           </button>
           <button
             onClick={onConfirm}
@@ -59,7 +61,7 @@ export function ConfirmDialog({
               fontWeight: 500,
             }}
           >
-            {confirmLabel}
+            {confirmLabel || t("confirm")}
           </button>
         </div>
       </div>

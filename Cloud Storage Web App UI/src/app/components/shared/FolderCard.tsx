@@ -4,6 +4,7 @@ import { useState } from "react";
 export interface FolderItem {
   id: string;
   name: string;
+  displayName?: string;
   fileCount: number;
   size: string;
   owner: string;
@@ -33,6 +34,7 @@ const FOLDER_COLORS = [
 export function FolderCard({ folder, view = "grid", onOpen, onDelete, onShare, onRename }: FolderCardProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const color = folder.color ?? FOLDER_COLORS[parseInt(folder.id) % FOLDER_COLORS.length];
+  const title = folder.displayName ?? folder.name;
 
   if (view === "list") {
     return (
@@ -42,7 +44,7 @@ export function FolderCard({ folder, view = "grid", onOpen, onDelete, onShare, o
       >
         <Folder size={18} style={{ color, fill: color, opacity: 0.9 }} className="shrink-0" />
         <div className="flex-1 min-w-0">
-          <p className="truncate" style={{ fontSize: "13.5px", fontWeight: 500 }}>{folder.name}</p>
+          <p className="truncate" style={{ fontSize: "13.5px", fontWeight: 500 }}>{title}</p>
           <p style={{ fontSize: "11px", color: "var(--muted-foreground)" }}>{folder.fileCount} files · {folder.size}</p>
         </div>
         <p style={{ fontSize: "11px", color: "var(--muted-foreground)" }} className="hidden sm:block">{folder.updatedAt}</p>
@@ -111,7 +113,7 @@ export function FolderCard({ folder, view = "grid", onOpen, onDelete, onShare, o
         </div>
       </div>
       <div>
-        <p style={{ fontSize: "13.5px", fontWeight: 500 }}>{folder.name}</p>
+        <p style={{ fontSize: "13.5px", fontWeight: 500 }}>{title}</p>
         <p style={{ fontSize: "11px", color: "var(--muted-foreground)", marginTop: "3px" }}>
           {folder.fileCount} files · {folder.size}
         </p>

@@ -23,6 +23,7 @@ import { ConfirmDialog } from "../components/shared/ConfirmDialog";
 import { FilePreviewModal } from "../components/shared/FilePreviewModal";
 import { FileGridSkeleton } from "../components/shared/LoadingSkeleton";
 import { useApp } from "../context/AppContext";
+import { useLanguage } from "../context/LanguageContext";
 import {
   getAdminFolders,
   getEmployeeFolders,
@@ -33,6 +34,7 @@ import {
   downloadFile,
   apiCreateEmployeeFolder,
 } from "../services/api";
+import { fileKind, formatBytes, mapApiFile } from "../utils/apiData";
 
 interface BreadcrumbItem {
   id: string;
@@ -41,6 +43,7 @@ interface BreadcrumbItem {
 
 export function FolderExplorer() {
   const { currentUser } = useApp();
+  const { t } = useLanguage();
 
   const [view, setView] = useState<"grid" | "list">("grid");
   const [search, setSearch] = useState("");
@@ -66,20 +69,37 @@ export function FolderExplorer() {
       if (currentUser.role === "admin") data = await getAdminFolders();
       else if (currentUser.role === "employee") data = await getEmployeeFolders();
 
-      console.log("API folders:", data);
+      const fileLoader = currentUser.role === "admin" ? getAdminFolderFiles : getEmployeeFolderFiles;
+      const foldersWithCounts = await Promise.all(
+        data.map(async (f: any) => {
+          let files: any[] = [];
+          try {
+            files = await fileLoader(Number(f.id));
+          } catch {
+            files = [];
+          }
 
-      setFolders(
-        data.map((f: any) => ({
+          const totalBytes = files.reduce((total, file) => total + (Number(file.size) || 0), 0);
+          const ownerName = f.owner_name || (f.owner_id ? `User #${f.owner_id}` : "-");
+          const displayName =
+            currentUser.role === "admin" && f.owner_role === "client" && f.owner_name
+              ? `${f.name} - ${f.owner_name}`
+              : f.name;
 
-          id: String(f.id),
-          name: f.name,
-          parent_folder_id: f.parent_folder_id ?? null,
-          fileCount: 0,
-          size: "-",
-          owner: "-",
-          updatedAt: f.created_at || "Recent",
-        }))
+          return {
+            id: String(f.id),
+            name: f.name,
+            displayName,
+            parent_folder_id: f.parent_folder_id ?? null,
+            fileCount: files.length,
+            size: formatBytes(totalBytes),
+            owner: ownerName,
+            updatedAt: f.created_at || "Recent",
+          };
+        }),
       );
+
+      setFolders(foldersWithCounts);
     } catch (err: any) {
       toast.error(err.message || "Failed to load folders");
     } finally {
@@ -108,17 +128,7 @@ export function FolderExplorer() {
           data = await getEmployeeFolderFiles(Number(currentFolderId));
         }
 
-        setCurrentFiles(
-          data.map((f: any) => ({
-            id: f.id.toString(),
-            name: f.filename,
-            // keep type aligned with FileItem union expected by UI
-            type: "other" as const,
-            size: `${Math.round(f.size / 1024)} KB`,
-            owner: "-",
-            uploadedAt: f.created_at || "Recent",
-          }))
-        );
+        setCurrentFiles(data.map(mapApiFile));
       } catch (err: any) {
         toast.error(err.message || "Failed to load files");
       } finally {
@@ -161,12 +171,10 @@ export function FolderExplorer() {
     return matchesSearch && f.parent_folder_id === Number(currentFolderId);
   });
 
-  console.log("currentFolderId:", currentFolderId);
-  console.log("visibleFolders:", visibleFolders);
-
   const filteredFiles = currentFiles.filter((f) =>
     f.name.toLowerCase().includes(search.toLowerCase())
   );
+  const hasVisibleItems = visibleFolders.length > 0 || filteredFiles.length > 0;
 
 
   const createFolder = async () => {
@@ -178,14 +186,14 @@ export function FolderExplorer() {
       } else {
         // Employees must not create root folders
         if (!currentFolderId) {
-          toast.error("Employees cannot create root folders");
+          toast.error(t("error_employee_root_folder"));
           return;
         }
 
         await apiCreateEmployeeFolder(newFolderName.trim(), Number(currentFolderId));
       }
 
-      toast.success("Folder created");
+      toast.success(t("folder_created"));
       setNewFolderName("");
       setNewFolderMode(false);
 
@@ -202,7 +210,7 @@ export function FolderExplorer() {
     if ("fileCount" in deleteTarget) {
       try {
         await apiDeleteFolder(Number(deleteTarget.id));
-        toast.success("Folder deleted");
+        toast.success(t("delete") + " " + t("success"));
         await loadFolders();
       } catch (err: any) {
         toast.error(err.message || "Failed to delete folder");
@@ -228,7 +236,7 @@ export function FolderExplorer() {
                 color: breadcrumbs.length === 0 ? "var(--cs-blue)" : "var(--muted-foreground)",
               }}
             >
-              <Home size={13} /> Root
+              <Home size={13} /> {t("root")}
             </button>
             {breadcrumbs.map((crumb, i) => (
               <span key={crumb.id} className="flex items-center gap-1">
@@ -255,7 +263,7 @@ export function FolderExplorer() {
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search..."
+                placeholder={t("search_placeholder")}
                 className="pl-8 pr-4 py-2 rounded-xl border border-border bg-card text-foreground placeholder:text-muted-foreground outline-none focus:border-primary transition-colors"
                 style={{ fontSize: "13px", width: "160px" }}
               />
@@ -293,7 +301,7 @@ export function FolderExplorer() {
                   className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border hover:bg-accent transition-colors"
                   style={{ fontSize: "13px" }}
                 >
-                  <FolderPlus size={14} /> New Folder
+                  <FolderPlus size={14} /> {t("new_folder")}
                 </button>
               )}
 
@@ -303,7 +311,7 @@ export function FolderExplorer() {
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-white hover:opacity-90 transition-opacity"
               style={{ background: "var(--cs-blue)", fontSize: "13px" }}
             >
-              <Upload size={14} /> Upload
+              <Upload size={14} /> {t("upload_file")}
             </button>
           </div>
         </div>
@@ -320,7 +328,7 @@ export function FolderExplorer() {
                 if (e.key === "Enter") createFolder();
                 if (e.key === "Escape") setNewFolderMode(false);
               }}
-              placeholder="Folder name..."
+              placeholder={t("folder_name_placeholder")}
               className="flex-1 bg-transparent outline-none border-b border-primary text-foreground placeholder:text-muted-foreground"
               style={{ fontSize: "14px" }}
             />
@@ -329,7 +337,7 @@ export function FolderExplorer() {
               className="px-3 py-1.5 rounded-lg text-white text-sm"
               style={{ background: "var(--cs-blue)" }}
             >
-              Create
+              {t("create")}
             </button>
             <button
               onClick={() => setNewFolderMode(false)}
@@ -347,8 +355,8 @@ export function FolderExplorer() {
           // Root view — folders
           visibleFolders.length === 0 ? (
             <EmptyState
-              title="No folders found"
-              description="Try a different search or create a new folder."
+              title={t("folders_no_folders")}
+              description={t("folders_no_folders_desc")}
               icon={<Folder size={28} />}
             />
           ) : view === "grid" ? (
@@ -379,12 +387,10 @@ export function FolderExplorer() {
               ))}
             </div>
           )
-        ) : (
-          // Folder contents
-          filteredFiles.length === 0 ? (
+        ) : !hasVisibleItems ? (
             <EmptyState
-              title={`${currentFolder?.name} is empty`}
-              description="Upload files to get started."
+              title={`${currentFolder?.name} ${t("folders_is_empty")}`}
+              description={t("folders_empty_desc")}
               icon={<Upload size={28} />}
               action={
                 <button
@@ -392,61 +398,110 @@ export function FolderExplorer() {
                   className="px-4 py-2 rounded-xl text-white text-sm"
                   style={{ background: "var(--cs-blue)" }}
                 >
-                  Upload Files
+                  {t("upload_file")}
                 </button>
               }
             />
-          ) : view === "grid" ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-              {filteredFiles.map((file) => (
-                <FileCard
-                  key={file.id}
-                  file={file}
-                  view="grid"
-                  onDownload={async (f) => {
-                    try {
-                      await downloadFile(parseInt(f.id.replace(/\D/g, "")) || 1, f.name);
-                    } catch (e) {
-                      toast.error("Download failed");
-                    }
-                  }}
-                  onDelete={(f) => setDeleteTarget(f)}
-                  onPreview={(f) => setPreviewFile(f)}
-                />
-              ))}
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {filteredFiles.map((file) => (
-                <FileCard
-                  key={file.id}
-                  file={file}
-                  view="list"
-                  onDownload={async (f) => {
-                    try {
-                      await downloadFile(parseInt(f.id.replace(/\D/g, "")) || 1, f.name);
-                    } catch (e) {
-                      toast.error("Download failed");
-                    }
-                  }}
-                  onDelete={(f) => setDeleteTarget(f)}
-                  onPreview={(f) => setPreviewFile(f)}
-                />
-              ))}
-            </div>
-          )
+        ) : view === "grid" ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+            {visibleFolders.map((folder) => (
+              <FolderCard
+                key={folder.id}
+                folder={folder}
+                view="grid"
+                onOpen={navigateToFolder}
+                onDelete={(f) => setDeleteTarget(f)}
+                onShare={(f) => toast.success(`Sharing link copied for "${f.name}"`)}
+                onRename={(f) => toast.info(`Rename: ${f.name}`)}
+              />
+            ))}
+            {filteredFiles.map((file) => (
+              <FileCard
+                key={file.id}
+                file={file}
+                view="grid"
+                onDownload={async (f) => {
+                  try {
+                    await downloadFile(parseInt(f.id.replace(/\D/g, "")) || 1, f.name);
+                  } catch (e) {
+                    toast.error("Download failed");
+                  }
+                }}
+                onDelete={(f) => setDeleteTarget(f)}
+                onPreview={(f) => setPreviewFile(f)}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {visibleFolders.map((folder) => (
+              <FolderCard
+                key={folder.id}
+                folder={folder}
+                view="list"
+                onOpen={navigateToFolder}
+                onDelete={(f) => setDeleteTarget(f)}
+                onShare={(f) => toast.success(`Sharing link copied for "${f.name}"`)}
+              />
+            ))}
+            {filteredFiles.map((file) => (
+              <FileCard
+                key={file.id}
+                file={file}
+                view="list"
+                onDownload={async (f) => {
+                  try {
+                    await downloadFile(parseInt(f.id.replace(/\D/g, "")) || 1, f.name);
+                  } catch (e) {
+                    toast.error("Download failed");
+                  }
+                }}
+                onDelete={(f) => setDeleteTarget(f)}
+                onPreview={(f) => setPreviewFile(f)}
+              />
+            ))}
+          </div>
         )}
       </div>
 
       <UploadModal
         open={uploadOpen}
         onClose={() => setUploadOpen(false)}
-        folder={currentFolder?.name ?? "Root"}
+        folder={currentFolder?.name ?? t("root")}
         folderId={currentFolderId ? Number(currentFolderId) : undefined}
-        onSuccess={() => {
+        onSuccess={async () => {
+          // Refresh the currently opened folder content without forcing a full page reload.
+          // This fixes the need to refresh/reopen to see the newly uploaded file.
+          if (!currentUser) return;
           if (currentFolderId) {
-            setCurrentFolderId(currentFolderId);
-            toast.info("Please refresh or reopen the folder to see new files");
+            try {
+              let data: any[] = [];
+              if (currentUser.role === "admin") {
+                data = await getAdminFolderFiles(Number(currentFolderId));
+              } else if (currentUser.role === "employee") {
+                data = await getEmployeeFolderFiles(Number(currentFolderId));
+              }
+
+              setCurrentFiles(
+                data.map((f: any) => ({
+                  id: f.id.toString(),
+                  name: f.filename,
+                  type: fileKind(`${f.type} ${f.filename}`),
+                  size: formatBytes(Number(f.size) || 0),
+                  owner: "-",
+                  uploadedAt: f.created_at || "Recent",
+                }))
+              );
+
+              toast.success("Files updated");
+            } catch {
+              // Fallback: at least refresh folder list counts
+              await loadFolders();
+              toast.info("Uploaded file saved. Please refresh to see updates if needed.");
+            }
+          } else {
+            // Root view: reload all folders and (optionally) current files list
+            await loadFolders();
           }
         }}
       />
@@ -455,9 +510,9 @@ export function FolderExplorer() {
 
       <ConfirmDialog
         open={!!deleteTarget}
-        title="Delete Item"
-        message={`Are you sure you want to delete "${(deleteTarget as any)?.name}"? This action cannot be undone.`}
-        confirmLabel="Delete"
+        title={t("delete_item")}
+        message={t("delete_item_message").replace("{name}", (deleteTarget as any)?.name || "")}
+        confirmLabel={t("delete")}
         danger
         onConfirm={handleDeleteConfirm}
         onCancel={() => setDeleteTarget(null)}
@@ -465,4 +520,3 @@ export function FolderExplorer() {
     </AppLayout>
   );
 }
-

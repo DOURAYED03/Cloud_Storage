@@ -2,6 +2,7 @@ import { useState, useRef } from "react";
 import { X, Upload, File, CheckCircle2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { useApp } from "../../context/AppContext";
+import { useLanguage } from "../../context/LanguageContext";
 import { adminUpload, employeeUpload } from "../../services/api";
 
 interface UploadModalProps {
@@ -27,6 +28,7 @@ function formatBytes(bytes: number) {
 }
 
 export function UploadModal({ open, onClose, folder, folderId, onSuccess }: UploadModalProps) {
+  const { t } = useLanguage();
   const [files, setFiles] = useState<UploadFile[]>([]);
   const [actualFiles, setActualFiles] = useState<File[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -69,20 +71,20 @@ export function UploadModal({ open, onClose, folder, folderId, onSuccess }: Uplo
         const targetFolderId = folderId || 1; // Default to 1 if not provided
         if (currentUser.role === 'admin') {
           await adminUpload(targetFolderId, file);
-        } else if (currentUser.role === 'employee') {
+        } else if (currentUser.role === 'employee' || currentUser.role === 'client') {
           await employeeUpload(targetFolderId, file);
         }
         setFiles(prev => prev.map(f => f.id === uiFile.id ? { ...f, status: "done", progress: 100 } : f));
       } catch (err: any) {
         allSuccess = false;
         setFiles(prev => prev.map(f => f.id === uiFile.id ? { ...f, status: "error" } : f));
-        toast.error(err.message || `Failed to upload ${file.name}`);
+        toast.error(err.message || t("toast_upload_failed").replace("{name}", file.name));
       }
     }
     
     setIsUploading(false);
     if (allSuccess && actualFiles.length > 0) {
-      toast.success("File uploaded");
+      toast.success(t("toast_upload_success"));
       if (onSuccess) onSuccess();
       handleClose();
     }
@@ -100,8 +102,8 @@ export function UploadModal({ open, onClose, folder, folderId, onSuccess }: Uplo
       <div className="relative bg-card border border-border rounded-2xl shadow-2xl w-full max-w-md p-6 z-10">
         <div className="flex items-center justify-between mb-5">
           <div>
-            <h3 style={{ fontSize: "16px", fontWeight: 700 }}>Upload Files</h3>
-            {folder && <p style={{ fontSize: "12px", color: "var(--muted-foreground)" }}>to {folder}</p>}
+            <h3 style={{ fontSize: "16px", fontWeight: 700 }}>{t("upload_files")}</h3>
+            {folder && <p style={{ fontSize: "12px", color: "var(--muted-foreground)" }}>{t("to_folder").replace("{name}", folder)}</p>}
           </div>
           <button onClick={handleClose} className="p-2 rounded-lg hover:bg-accent transition-colors text-muted-foreground hover:text-foreground">
             <X size={16} />
@@ -121,9 +123,9 @@ export function UploadModal({ open, onClose, folder, folderId, onSuccess }: Uplo
           }}
         >
           <Upload size={28} className="mx-auto mb-3" style={{ color: "var(--cs-blue)" }} />
-          <p style={{ fontSize: "14px", fontWeight: 500 }}>Drop files here or click to browse</p>
+          <p style={{ fontSize: "14px", fontWeight: 500 }}>{t("drop_files_upload")}</p>
           <p style={{ fontSize: "12px", color: "var(--muted-foreground)", marginTop: "4px" }}>
-            Max 50MB per file · PDF, JPG, PNG, DOCX, XLSX, ZIP
+            {t("upload_limit")}
           </p>
           <input ref={inputRef} type="file" multiple className="hidden" onChange={(e) => e.target.files && handleFiles(e.target.files)} />
         </div>
@@ -151,7 +153,7 @@ export function UploadModal({ open, onClose, folder, folderId, onSuccess }: Uplo
                       />
                     </div>
                     <span style={{ fontSize: "10px", color: "var(--muted-foreground)", whiteSpace: "nowrap" }}>
-                      {f.status === "done" ? formatBytes(f.size) : f.status === "pending" ? "Waiting..." : `${f.progress}%`}
+                      {f.status === "done" ? formatBytes(f.size) : f.status === "pending" ? t("waiting") : `${f.progress}%`}
                     </span>
                   </div>
                 </div>
@@ -167,7 +169,7 @@ export function UploadModal({ open, onClose, folder, folderId, onSuccess }: Uplo
             className="flex-1 py-2.5 rounded-lg border border-border hover:bg-accent transition-colors disabled:opacity-50"
             style={{ fontSize: "13.5px", fontWeight: 500 }}
           >
-            Cancel
+            {t("cancel")}
           </button>
           <button
             onClick={submitUploads}
@@ -178,10 +180,10 @@ export function UploadModal({ open, onClose, folder, folderId, onSuccess }: Uplo
             {isUploading ? (
               <>
                 <span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                Uploading...
+                {t("uploading")}
               </>
             ) : (
-              "Upload"
+              t("upload_file")
             )}
           </button>
         </div>

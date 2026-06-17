@@ -1,28 +1,197 @@
 import { X, Download, ZoomIn, ZoomOut, RotateCw, FileText, FileVideo, FileArchive } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import type { FileItem } from "./FileCard";
 import { downloadFile } from "../../services/api";
+import { getFileBlob } from "../../services/fileViewer";
+import { renderAsync } from "docx-preview";
+import * as XLSX from "xlsx";
 
 interface FilePreviewModalProps {
-  file: FileItem | null;
+  file?: FileItem | null;
+  fileId?: number | null;
+  open?: boolean;
   onClose: () => void;
 }
 
-export function FilePreviewModal({ file, onClose }: FilePreviewModalProps) {
+export function FilePreviewModal({ file, fileId, open, onClose }: FilePreviewModalProps) {
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
+  const [blobUrl, setBlobUrl] = useState<string | null>(null);
+  const [mime, setMime] = useState<string>('');
+  const [fetchedFilename, setFetchedFilename] = useState<string>('');
+  const [loading, setLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string>('');
+  const [textContent, setTextContent] = useState<string | null>(null);
+  const [fileBlob, setFileBlob] = useState<Blob | null>(null);
+  const [excelSheets, setExcelSheets] = useState<{ name: string; html: string }[]>([]);
+  const [activeExcelSheet, setActiveExcelSheet] = useState<number>(0);
+  const docxContainerRef = useRef<HTMLDivElement>(null);
 
-  if (!file) return null;
+  const isOpen = file ? true : (open && fileId ? true : false);
+  const targetFileId = file ? Number(file.id) : (fileId ? Number(fileId) : null);
 
-  const isImage = file.type === "image";
-  const isPdf = file.type === "pdf";
-  const isVideo = file.type === "video";
-  const isArchive = file.type === "archive";
+  useEffect(() => {
+    if (!isOpen || !targetFileId) {
+      setBlobUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return null;
+      });
+      setMime('');
+      setFetchedFilename('');
+      setError('');
+      setTextContent(null);
+      setFileBlob(null);
+      setExcelSheets([]);
+      setActiveExcelSheet(0);
+      setZoom(1);
+      setRotation(0);
+      return;
+    }
+
+    let active = true;
+    const loadFile = async () => {
+      setLoading(true);
+      setError('');
+      setTextContent(null);
+      setFileBlob(null);
+      setExcelSheets([]);
+      setActiveExcelSheet(0);
+      try {
+        const { blob, mime: fetchedMime, filename: fetchedName } = await getFileBlob(targetFileId);
+        if (active) {
+          setFileBlob(blob);
+          const url = URL.createObjectURL(blob);
+          setBlobUrl((prev) => {
+            if (prev) URL.revokeObjectURL(prev);
+            return url;
+          });
+          setMime(fetchedMime);
+          setFetchedFilename(fetchedName);
+
+          if (fetchedMime.startsWith('text/') || fetchedMime === 'application/json' || fetchedMime === 'application/javascript') {
+            try {
+              const text = await blob.text();
+              setTextContent(text);
+            } catch (textErr) {
+              console.error('Failed to read text blob:', textErr);
+            }
+          }
+        }
+      } catch (err: any) {
+        if (active) {
+          setError(err.message || 'Failed to load file preview');
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    };
+
+    loadFile();
+
+    return () => {
+      active = false;
+    };
+  }, [isOpen, targetFileId]);
+
+  useEffect(() => {
+    return () => {
+      setBlobUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return null;
+      });
+    };
+  }, []);
+
+  const nameToDisplay = file?.name ?? fetchedFilename ?? 'File';
+  const sizeToDisplay = file?.size ?? '';
+  const ownerToDisplay = file?.owner ?? '';
+  const uploadedToDisplay = file?.uploadedAt ?? '';
+
+  const computedType = useMemo(() => {
+    if (file?.type) {
+      const ext = nameToDisplay.split('.').pop()?.toLowerCase();
+      if (ext === 'docx') return 'docx';
+      if (ext === 'xlsx' || ext === 'xls') return 'sheet';
+      return file.type;
+    }
+    if (!mime) return 'other';
+    if (mime.startsWith('image/')) return 'image';
+    if (mime === 'application/pdf') return 'pdf';
+    if (mime.startsWith('video/')) return 'video';
+    if (mime.includes('zip') || mime.includes('tar') || mime.includes('rar') || mime.includes('7z')) return 'archive';
+    if (mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') return 'docx';
+    if (mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' || mime === 'application/vnd.ms-excel') return 'sheet';
+    if (mime.startsWith('text/') || mime === 'application/json' || mime === 'application/javascript') return 'doc';
+    return 'other';
+  }, [file, mime, nameToDisplay]);
+
+  // Render DOCX
+  useEffect(() => {
+    if (computedType === 'docx' && fileBlob && docxContainerRef.current) {
+      docxContainerRef.current.innerHTML = '';
+      fileBlob.arrayBuffer().then(buffer => {
+        renderAsync(buffer, docxContainerRef.current!, undefined, {
+          inWrapper: false,
+          ignoreWidth: true,
+          ignoreHeight: true
+        });
+      }).catch(err => {
+        console.error("Error rendering docx:", err);
+      });
+    }
+  }, [computedType, fileBlob]);
+
+  // Parse Excel Sheet
+  useEffect(() => {
+    if (computedType === 'sheet' && fileBlob) {
+      setExcelSheets([]);
+      setActiveExcelSheet(0);
+      fileBlob.arrayBuffer().then(buffer => {
+        const workbook = XLSX.read(buffer, { type: 'array' });
+        const sheets = workbook.SheetNames.map(name => {
+          const sheet = workbook.Sheets[name];
+          const html = XLSX.utils.sheet_to_html(sheet, {
+            header: '',
+            footer: ''
+          });
+          return { name, html };
+        });
+        setExcelSheets(sheets);
+      }).catch(err => {
+        console.error("Error parsing excel:", err);
+      });
+    }
+  }, [computedType, fileBlob]);
+
+  if (!isOpen) return null;
+
+  // Only allow download when explicitly permitted
+  const canDownload = file?.canDownload === true;
+
+  const isImage = computedType === "image";
+  const isPdf = computedType === "pdf";
+  const isVideo = computedType === "video";
+  const isArchive = computedType === "archive";
+  const isAudio = mime.startsWith('audio/');
+  const isText = textContent !== null;
+  const isDocx = computedType === "docx";
+  const isExcel = computedType === "sheet";
 
   const handleDownload = async () => {
     try {
-      await downloadFile(Number(file.id), file.name);
+      if (blobUrl) {
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.download = nameToDisplay;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      } else if (targetFileId) {
+        await downloadFile(targetFileId, nameToDisplay);
+      }
     } catch (err: any) {
       toast.error(err.message || "Download failed");
     }
@@ -34,16 +203,17 @@ export function FilePreviewModal({ file, onClose }: FilePreviewModalProps) {
     video: { color: "var(--cs-purple)", bg: "rgba(114,46,209,0.1)" },
     archive: { color: "var(--cs-orange)", bg: "rgba(250,140,22,0.1)" },
     doc: { color: "var(--cs-cyan)", bg: "rgba(19,194,194,0.1)" },
+    docx: { color: "var(--cs-cyan)", bg: "rgba(19,194,194,0.1)" },
     sheet: { color: "var(--cs-green)", bg: "rgba(82,196,26,0.1)" },
   };
 
-  const tc = TYPE_COLORS[file.type] ?? { color: "var(--muted-foreground)", bg: "var(--muted)" };
+  const tc = TYPE_COLORS[computedType] ?? { color: "var(--muted-foreground)", bg: "var(--muted)" };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/80 backdrop-blur-md" onClick={onClose} />
       <div
-        className="relative bg-card border border-border rounded-2xl shadow-2xl z-10 flex flex-col overflow-hidden"
+        className="relative bg-card border border-border rounded-2xl shadow-2xl z-10 flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200"
         style={{ width: "min(900px, 95vw)", height: "min(700px, 90vh)" }}
       >
         {/* Topbar */}
@@ -52,13 +222,15 @@ export function FilePreviewModal({ file, onClose }: FilePreviewModalProps) {
             <FileText size={16} />
           </div>
           <div className="flex-1 min-w-0">
-            <p className="truncate" style={{ fontSize: "14px", fontWeight: 600 }}>{file.name}</p>
-            <p style={{ fontSize: "11px", color: "var(--muted-foreground)" }}>
-              {file.size} · {file.owner} · {file.uploadedAt}
-            </p>
+            <p className="truncate" style={{ fontSize: "14px", fontWeight: 600 }}>{nameToDisplay}</p>
+            {(sizeToDisplay || ownerToDisplay || uploadedToDisplay) && (
+              <p style={{ fontSize: "11px", color: "var(--muted-foreground)" }}>
+                {[sizeToDisplay, ownerToDisplay, uploadedToDisplay].filter(Boolean).join(' · ')}
+              </p>
+            )}
           </div>
           <div className="flex items-center gap-1">
-            {isImage && (
+            {isImage && blobUrl && !loading && !error && (
               <>
                 <button
                   onClick={() => setZoom((z) => Math.max(0.3, z - 0.2))}
@@ -87,13 +259,15 @@ export function FilePreviewModal({ file, onClose }: FilePreviewModalProps) {
                 <div className="w-px h-5 bg-border mx-1" />
               </>
             )}
-            <button
-              onClick={handleDownload}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-white hover:opacity-90 transition-opacity"
-              style={{ background: "var(--cs-blue)", fontSize: "12.5px" }}
-            >
-              <Download size={13} /> Download
-            </button>
+            {canDownload && (
+              <button
+                onClick={handleDownload}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-white hover:opacity-90 transition-opacity"
+                style={{ background: "var(--cs-blue)", fontSize: "12.5px" }}
+              >
+                <Download size={13} /> Download
+              </button>
+            )}
             <button
               onClick={onClose}
               className="p-2 rounded-lg hover:bg-accent transition-colors text-muted-foreground hover:text-foreground ml-1"
@@ -104,154 +278,167 @@ export function FilePreviewModal({ file, onClose }: FilePreviewModalProps) {
         </div>
 
         {/* Preview area */}
-        <div className="flex-1 overflow-auto flex items-center justify-center" style={{ background: "var(--muted)/50" }}>
-          {isImage && (
-            <div className="flex flex-col items-center justify-center gap-4 p-8 text-center">
-              <div className="w-24 h-24 rounded-2xl flex items-center justify-center" style={{ background: tc.bg }}>
-                <FileText size={40} style={{ color: tc.color }} />
-              </div>
-              <div>
-                <p style={{ fontSize: "14px", fontWeight: 600 }}>{file.name}</p>
-                <p style={{ fontSize: "12px", color: "var(--muted-foreground)", marginTop: "4px" }}>
-                  Inline image preview is not exposed by the API. Download the file to view it.
-                </p>
-              </div>
-              <button
-                onClick={handleDownload}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-white hover:opacity-90 transition-opacity"
-                style={{ background: "var(--cs-blue)", fontSize: "13.5px" }}
-              >
-                <Download size={15} /> Download Image
-              </button>
+        <div className="flex-1 overflow-auto flex items-center justify-center relative bg-muted/20" style={{ background: "var(--muted)/50" }}>
+          {loading && (
+            <div className="flex flex-col items-center justify-center gap-3 p-8 text-center min-h-[300px]">
+              <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-primary" style={{ borderColor: 'var(--cs-blue) transparent var(--cs-blue) transparent' }} />
+              <p className="text-muted-foreground text-sm">Fetching preview...</p>
             </div>
           )}
 
-          {isPdf && (
-            <div className="flex flex-col items-center justify-center gap-4 p-8 text-center">
-              {/* Simulated PDF pages */}
-              <div className="relative">
-                <div
-                  className="w-64 h-80 rounded-xl border border-border shadow-lg flex flex-col p-6"
-                  style={{ background: "white", color: "#1f2937" }}
-                >
-                  <div className="h-2 rounded-full bg-slate-200 mb-3 w-3/4" />
-                  <div className="h-1.5 rounded-full bg-slate-100 mb-2 w-full" />
-                  <div className="h-1.5 rounded-full bg-slate-100 mb-2 w-5/6" />
-                  <div className="h-1.5 rounded-full bg-slate-100 mb-4 w-4/5" />
-                  <div className="h-20 rounded-lg bg-slate-100 mb-4" />
-                  <div className="h-1.5 rounded-full bg-slate-100 mb-2 w-full" />
-                  <div className="h-1.5 rounded-full bg-slate-100 mb-2 w-3/4" />
-                  <div className="h-1.5 rounded-full bg-slate-100 mb-2 w-5/6" />
-                  <div className="h-1.5 rounded-full bg-slate-100 mb-2 w-full" />
-                  <div className="h-1.5 rounded-full bg-slate-100 w-2/3" />
-                  <div className="flex-1" />
-                  <div className="flex justify-between items-center mt-2">
-                    <span style={{ fontSize: "9px", color: "#94a3b8" }}>CloudStore · CONFIDENTIAL</span>
-                    <span style={{ fontSize: "9px", color: "#94a3b8" }}>1/12</span>
-                  </div>
-                </div>
-                <div
-                  className="absolute -bottom-2 -right-2 w-64 h-80 rounded-xl border border-border -z-10"
-                  style={{ background: "#f8fafc" }}
-                />
-              </div>
-              <div>
-                <p style={{ fontSize: "14px", fontWeight: 600 }}>{file.name}</p>
-                <p style={{ fontSize: "12px", color: "var(--muted-foreground)", marginTop: "4px" }}>
-                  PDF · {file.size} · In-browser preview available after download
-                </p>
-              </div>
-              <button
-                onClick={handleDownload}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-white hover:opacity-90 transition-opacity"
-                style={{ background: "var(--cs-blue)", fontSize: "13.5px" }}
-              >
-                <Download size={15} /> Download to View
-              </button>
-            </div>
-          )}
-
-          {isVideo && (
-            <div className="flex flex-col items-center justify-center gap-4 p-8 text-center">
-              <div
-                className="w-80 h-48 rounded-2xl flex items-center justify-center relative overflow-hidden"
-                style={{ background: "linear-gradient(135deg, #1a1a2e 0%, #16213e 100%)" }}
-              >
-                <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.3)" }} />
+          {!loading && error && (
+            <div className="flex flex-col items-center justify-center gap-3 p-8 text-center min-h-[300px]">
+              <p className="text-destructive font-semibold">Error Loading Preview</p>
+              <p className="text-muted-foreground text-sm max-w-md">{error}</p>
+              {canDownload && (
                 <button
-                  onClick={() => toast.info("Video playback requires download")}
-                  className="relative w-16 h-16 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center hover:bg-white/30 transition-colors border border-white/30"
+                  onClick={handleDownload}
+                  className="mt-2 flex items-center gap-1.5 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:opacity-90 transition-opacity"
+                  style={{ background: 'var(--cs-blue)', color: 'white', fontSize: '13px' }}
                 >
-                  <div className="w-0 h-0 ml-1" style={{ borderTop: "10px solid transparent", borderBottom: "10px solid transparent", borderLeft: "16px solid white" }} />
+                  <Download size={14} /> Download File
                 </button>
-                <div className="absolute bottom-3 left-3 right-3">
-                  <div className="h-1 rounded-full bg-white/20">
-                    <div className="h-full w-0 rounded-full" style={{ background: "var(--cs-blue)" }} />
-                  </div>
-                  <div className="flex items-center justify-between mt-1">
-                    <span style={{ fontSize: "10px", color: "rgba(255,255,255,0.7)" }}>0:00</span>
-                    <span style={{ fontSize: "10px", color: "rgba(255,255,255,0.7)" }}>12:34</span>
+              )}
+            </div>
+          )}
+
+          {!loading && !error && blobUrl && (
+            <>
+              {isImage && (
+                <div className="w-full h-full overflow-auto flex items-center justify-center p-4">
+                  <img
+                    src={blobUrl}
+                    alt={nameToDisplay}
+                    className="max-w-full max-h-full object-contain transition-transform duration-200"
+                    style={{ transform: `scale(${zoom}) rotate(${rotation}deg)` }}
+                  />
+                </div>
+              )}
+
+              {isPdf && (
+                <iframe
+                  src={blobUrl}
+                  title={nameToDisplay}
+                  className="w-full h-full border-0 bg-white"
+                />
+              )}
+
+              {isDocx && (
+                <div className="w-full h-full overflow-auto bg-white p-8 text-black flex justify-center animate-in fade-in duration-200">
+                  <div ref={docxContainerRef} className="max-w-[800px] w-full" />
+                </div>
+              )}
+
+              {isExcel && (
+                <div className="w-full h-full flex flex-col bg-white text-black overflow-hidden animate-in fade-in duration-200">
+                  <style>{`
+                    .excel-table-container table {
+                      border-collapse: collapse;
+                      width: 100%;
+                      font-size: 13px;
+                      font-family: sans-serif;
+                    }
+                    .excel-table-container th, .excel-table-container td {
+                      border: 1px solid #e2e8f0;
+                      padding: 6px 8px;
+                      min-width: 80px;
+                    }
+                    .excel-table-container tr:nth-child(even) {
+                      background-color: #f8fafc;
+                    }
+                    .excel-table-container th {
+                      background-color: #f1f5f9;
+                      font-weight: 600;
+                    }
+                  `}</style>
+                  {excelSheets.length > 1 && (
+                    <div className="flex border-b border-border bg-muted/30 overflow-x-auto shrink-0 select-none">
+                      {excelSheets.map((sh, idx) => (
+                        <button
+                          key={idx}
+                          onClick={() => setActiveExcelSheet(idx)}
+                          className={`px-4 py-2 text-xs font-semibold border-r border-border transition-colors ${
+                            activeExcelSheet === idx
+                              ? 'bg-white text-primary border-b-2 border-b-primary'
+                              : 'text-muted-foreground hover:bg-muted/50'
+                          }`}
+                        >
+                          {sh.name}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex-1 overflow-auto p-4">
+                    {excelSheets[activeExcelSheet] ? (
+                      <div
+                        className="excel-table-container select-text"
+                        dangerouslySetInnerHTML={{ __html: excelSheets[activeExcelSheet].html }}
+                      />
+                    ) : (
+                      <p className="text-center text-muted-foreground text-sm py-8">Parsing spreadsheet data...</p>
+                    )}
                   </div>
                 </div>
-              </div>
-              <div>
-                <p style={{ fontSize: "14px", fontWeight: 600 }}>{file.name}</p>
-                <p style={{ fontSize: "12px", color: "var(--muted-foreground)", marginTop: "4px" }}>
-                  Video · {file.size} · Download to play in your media player
-                </p>
-              </div>
-            </div>
-          )}
+              )}
 
-          {isArchive && (
-            <div className="flex flex-col items-center justify-center gap-4 p-8 text-center">
-              <div
-                className="w-24 h-24 rounded-2xl flex items-center justify-center"
-                style={{ background: "rgba(250,140,22,0.1)" }}
-              >
-                <FileArchive size={40} style={{ color: "var(--cs-orange)" }} />
-              </div>
-              <div>
-                <p style={{ fontSize: "14px", fontWeight: 600 }}>{file.name}</p>
-                <p style={{ fontSize: "12px", color: "var(--muted-foreground)", marginTop: "4px" }}>
-                  Archive · {file.size} · Contains compressed files
-                </p>
-              </div>
-              <button
-                onClick={handleDownload}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-white hover:opacity-90 transition-opacity"
-                style={{ background: "var(--cs-orange)", fontSize: "13.5px" }}
-              >
-                <Download size={15} /> Download Archive
-              </button>
-            </div>
-          )}
+              {isVideo && (
+                <div className="w-full h-full flex items-center justify-center p-4">
+                  <video
+                    src={blobUrl}
+                    controls
+                    className="max-w-full max-h-full rounded-xl shadow-lg"
+                    style={{ maxHeight: 'calc(100vh - 200px)' }}
+                    autoPlay
+                  />
+                </div>
+              )}
 
-          {!isImage && !isPdf && !isVideo && !isArchive && (
-            <div className="flex flex-col items-center justify-center gap-4 p-8 text-center">
-              <div
-                className="w-24 h-24 rounded-2xl flex items-center justify-center"
-                style={{ background: tc.bg }}
-              >
-                <FileText size={40} style={{ color: tc.color }} />
-              </div>
-              <div>
-                <p style={{ fontSize: "14px", fontWeight: 600 }}>{file.name}</p>
-                <p style={{ fontSize: "12px", color: "var(--muted-foreground)", marginTop: "4px" }}>
-                  {file.type.toUpperCase()} · {file.size}
-                </p>
-              </div>
-              <button
-                onClick={handleDownload}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-white hover:opacity-90 transition-opacity"
-                style={{ background: "var(--cs-blue)", fontSize: "13.5px" }}
-              >
-                <Download size={15} /> Download File
-              </button>
-            </div>
+              {isAudio && (
+                <div className="flex flex-col items-center justify-center p-8 gap-4 text-center">
+                  <div className="w-20 h-20 rounded-2xl flex items-center justify-center" style={{ background: tc.bg, color: tc.color }}>
+                    <FileText size={40} />
+                  </div>
+                  <audio src={blobUrl} controls className="w-80" autoPlay />
+                  <div>
+                    <p style={{ fontSize: "14px", fontWeight: 600 }}>{nameToDisplay}</p>
+                    <p style={{ fontSize: "12px", color: "var(--muted-foreground)" }}>Audio Player</p>
+                  </div>
+                </div>
+              )}
+
+              {isText && (
+                <pre className="p-5 font-mono text-xs text-left w-full h-full overflow-auto whitespace-pre-wrap select-text bg-card text-foreground border-t border-border">
+                  {textContent}
+                </pre>
+              )}
+
+              {!isImage && !isPdf && !isVideo && !isAudio && !isText && !isDocx && !isExcel && (
+                <div className="flex flex-col items-center justify-center gap-4 p-8 text-center">
+                  <div className="w-24 h-24 rounded-2xl flex items-center justify-center" style={{ background: tc.bg }}>
+                    <FileArchive size={40} style={{ color: tc.color }} />
+                  </div>
+                  <div>
+                    <p style={{ fontSize: "14px", fontWeight: 600 }}>{nameToDisplay}</p>
+                    <p style={{ fontSize: "12px", color: "var(--muted-foreground)", marginTop: "4px" }}>
+                      Preview not available for this file type.
+                    </p>
+                  </div>
+                  {canDownload && (
+                    <button
+                      onClick={handleDownload}
+                      className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-white hover:opacity-90 transition-opacity"
+                      style={{ background: "var(--cs-blue)", fontSize: "13.5px" }}
+                    >
+                      <Download size={15} /> Download to View
+                    </button>
+                  )}
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>
     </div>
   );
 }
+

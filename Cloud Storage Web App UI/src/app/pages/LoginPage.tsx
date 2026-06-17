@@ -16,7 +16,9 @@ import { AnimatePresence, motion, useAnimation } from "motion/react";
 import { toast } from "sonner";
 import logo from "../../assets/logo.png";
 import { useApp } from "../context/AppContext";
+import { useNavigate } from "react-router-dom";
 import { login, getMe } from "../services/api";
+import { useLanguage } from "../context/LanguageContext";
 
 const LOGO_BLUE = "#4DB8E8";
 const LOGO_NAVY = "#1B3A5C";
@@ -247,6 +249,8 @@ function SplashScreen({ phase }: { phase: SplashPhase }) {
 // ---------------------------------------------------------------------------
 export function LoginPage() {
   const { setCurrentUser, setCurrentPage, theme, toggleTheme } = useApp();
+  const { t, language, setLanguage } = useLanguage();
+  const navigate = useNavigate();
 
   const [phase, setPhase] = useState<SplashPhase>("intro");
   const [particleTrigger, setParticleTrigger] = useState(false);
@@ -284,10 +288,13 @@ export function LoginPage() {
       await login(email, password);
       const user = await getMe();
       setCurrentUser({ id: user.user_id, name: user.user_name, role: user.user_role });
-      if (user.user_role === "admin")    setCurrentPage("admin-dashboard");
-      else if (user.user_role === "employee") setCurrentPage("employee-dashboard");
-      else if (user.user_role === "client")   setCurrentPage("client-portal");
-      toast.success(`Welcome back, ${user.user_name}!`);
+      const target = user.user_role === "admin"
+        ? "/admin/dashboard"
+        : user.user_role === "employee"
+        ? "/employee/dashboard"
+        : "/client/portal";
+      navigate(target);
+      toast.success(`${t('login_welcome')}, ${user.user_name}!`);
     } catch (err: any) {
       toast.error(err.message || "Invalid credentials");
     } finally {
@@ -370,25 +377,25 @@ export function LoginPage() {
         >
           <div className="max-w-xl">
             <h1 className="text-xl font-bold leading-tight tracking-tight text-white lg:text-4xl">
-              Secure cloud workspace
+              {t('login_workspace_title')}
             </h1>
             <p className="mt-1.5 max-w-md text-xs leading-relaxed text-white/72 sm:text-sm lg:mt-3">
-              Centralized file access for teams, clients, permissions, and audit-ready storage.
+              {t('login_workspace_desc')}
             </p>
           </div>
 
           <div className="mt-3 grid max-w-xl grid-cols-3 gap-2 lg:mt-6 lg:gap-3">
             {[
-              { icon: FolderOpen, label: "Organize" },
-              { icon: Users, label: "Collaborate" },
-              { icon: Shield, label: "Control access" },
+              { icon: FolderOpen, key: "login_organize" },
+              { icon: Users, key: "login_collaborate" },
+              { icon: Shield, key: "login_control_access" },
             ].map((item) => (
               <div
-                key={item.label}
+                key={item.key}
                 className="flex min-h-[58px] flex-col justify-between rounded-lg border border-white/14 bg-white/[0.09] p-2 shadow-sm backdrop-blur lg:min-h-[78px] lg:p-3"
               >
                 <item.icon size={15} className="text-cyan-100" />
-                <p className="text-xs font-semibold leading-snug text-white lg:text-sm">{item.label}</p>
+                <p className="text-xs font-semibold leading-snug text-white lg:text-sm">{t(item.key)}</p>
               </div>
             ))}
           </div>
@@ -399,17 +406,33 @@ export function LoginPage() {
       <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden bg-background px-6 py-6 lg:px-12 lg:py-12">
         <div className="pointer-events-none absolute inset-x-0 top-0 h-48 bg-gradient-to-b from-primary/[0.08] to-transparent" />
         {showMain && (
-          <motion.button
-            type="button"
-            onClick={toggleTheme}
-            className="absolute right-5 top-5 z-10 flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground shadow-sm transition-colors hover:border-primary/30 hover:text-foreground"
-            title={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
+          <motion.div
+            className="absolute right-5 top-5 z-10 flex items-center gap-2"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.45 }}
           >
-            {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
-          </motion.button>
+            {/* Language Selector */}
+            <select
+              value={language}
+              onChange={(e) => setLanguage(e.target.value as any)}
+              className="bg-card border border-border rounded-lg px-2.5 py-1.5 text-xs font-semibold shadow-sm text-foreground focus:outline-none focus:border-primary transition-colors cursor-pointer"
+            >
+              <option value="en">English</option>
+              <option value="fr">Français</option>
+              <option value="ar">العربية</option>
+            </select>
+
+            {/* Theme Toggle */}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground shadow-sm transition-colors hover:border-primary/30 hover:text-foreground"
+              title={theme === "light" ? t('theme.dark_mode') : t('theme.light_mode')}
+            >
+              {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
+            </button>
+          </motion.div>
         )}
 
         <motion.div
@@ -422,11 +445,11 @@ export function LoginPage() {
           <div className="mb-5 lg:mb-7">
             <div className="mb-4 inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-muted-foreground shadow-sm">
               <CheckCircle2 size={14} className="text-primary" />
-              Protected sign in
+              {t('login_protected')}
             </div>
-            <h2 className="text-2xl font-bold tracking-tight text-foreground lg:text-3xl">Welcome back</h2>
+            <h2 className="text-2xl font-bold tracking-tight text-foreground lg:text-3xl">{t('login_welcome')}</h2>
             <p className="text-sm text-muted-foreground mt-1.5">
-              Sign in to access your secure workspace
+              {t('login_subtitle')}
             </p>
           </div>
 
@@ -438,7 +461,7 @@ export function LoginPage() {
             {/* Email */}
             <div className="space-y-1.5">
               <label htmlFor="email" className="text-[13px] font-medium text-foreground">
-                Email address
+                {t('login_email')}
               </label>
               <div className="relative group">
                 <Mail
@@ -461,13 +484,13 @@ export function LoginPage() {
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <label htmlFor="password" className="text-[13px] font-medium text-foreground">
-                  Password
+                  {t('login_password')}
                 </label>
                 <button
                   type="button"
                   className="text-xs font-medium text-primary hover:text-primary/80 transition-colors"
                 >
-                  Forgot password?
+                  {t('login_forgot')}
                 </button>
               </div>
               <div className="relative group">
@@ -523,7 +546,7 @@ export function LoginPage() {
                 className="text-[13px] text-muted-foreground cursor-pointer select-none"
                 onClick={() => setRemember(!remember)}
               >
-                Remember me for 30 days
+                {t('login_remember')}
               </label>
             </div>
 
@@ -537,18 +560,18 @@ export function LoginPage() {
               {loading ? (
                 <>
                   <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  Signing in...
+                  {t('login_signing_in')}
                 </>
               ) : (
                 <>
-                  Sign in
+                  {t('sign_in')}
                   <ArrowRight size={16} className="group-hover:translate-x-0.5 transition-transform" />
                 </>
               )}
             </button>
 
             <div className="rounded-lg border border-primary/15 bg-primary/[0.06] px-4 py-3 text-center text-xs leading-relaxed text-muted-foreground">
-              Built for fast file sharing, clean team workflows, and confident client delivery.
+              {t('login_features')}
             </div>
           </div>
           </form>

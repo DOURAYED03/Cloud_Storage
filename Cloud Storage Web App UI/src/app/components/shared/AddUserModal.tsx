@@ -1,8 +1,11 @@
-import { useState } from "react";
-import { X, UserPlus } from "lucide-react";
+import { useEffect, useState } from "react";
+import { UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { type Role } from "../../context/AppContext";
+import { useLanguage } from "../../context/LanguageContext";
 import { createAdminUser } from "../../services/api";
+import { getCompanyTypes, provisionClient } from "../../services/clientProvisioningApi";
+import type { CompanyType } from "../../types/clientProvisioning";
 
 interface AddUserModalProps {
   open: boolean;
@@ -13,11 +16,40 @@ interface AddUserModalProps {
 type AddableRole = Extract<Role, "employee" | "client">;
 
 export function AddUserModal({ open, onClose, onSuccess }: AddUserModalProps) {
+  const { t } = useLanguage();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<AddableRole>("employee");
+  const [companyTypeId, setCompanyTypeId] = useState<number | "">("");
+  const [companyTypes, setCompanyTypes] = useState<CompanyType[]>([]);
+  const [loadingCompanyTypes, setLoadingCompanyTypes] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!open || role !== "client" || companyTypes.length > 0) return;
+
+    let mounted = true;
+    setLoadingCompanyTypes(true);
+
+    getCompanyTypes()
+      .then((types) => {
+        if (mounted) setCompanyTypes(types);
+      })
+      .catch((err: any) => {
+        if (mounted) {
+          setCompanyTypes([]);
+          toast.error(err.message || "Failed to load company types");
+        }
+      })
+      .finally(() => {
+        if (mounted) setLoadingCompanyTypes(false);
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, [open, role, companyTypes.length]);
 
   if (!open) return null;
 
@@ -26,6 +58,7 @@ export function AddUserModal({ open, onClose, onSuccess }: AddUserModalProps) {
     setEmail("");
     setPassword("");
     setRole("employee");
+    setCompanyTypeId("");
     setSubmitting(false);
   };
 
@@ -38,24 +71,39 @@ export function AddUserModal({ open, onClose, onSuccess }: AddUserModalProps) {
     e.preventDefault();
 
     if (!name.trim() || !email.trim() || !password) {
-      toast.error("Please fill in all fields");
+      toast.error(t("toast_fill_all"));
       return;
     }
 
     if (password.length < 8) {
-      toast.error("Password must be at least 8 characters");
+      toast.error(t("toast_pw_length"));
+      return;
+    }
+
+    if (role === "client" && (companyTypeId === "" || Number(companyTypeId) <= 0)) {
+      toast.error("Company type is required for client creation");
       return;
     }
 
     setSubmitting(true);
     try {
-      await createAdminUser({ name: name.trim(), email: email.trim(), password, role });
-      toast.success(`${name.trim()} has been added`);
+      if (role === "client") {
+        await provisionClient({
+          name: name.trim(),
+          email: email.trim(),
+          password,
+          company_type_id: Number(companyTypeId),
+        });
+        toast.success(t("toast_user_added").replace("{name}", name.trim()));
+      } else {
+        await createAdminUser({ name: name.trim(), email: email.trim(), password, role });
+        toast.success(t("toast_user_added").replace("{name}", name.trim()));
+      }
       reset();
       onSuccess();
       onClose();
     } catch (err: any) {
-      toast.error(err.message || "Failed to create user");
+      toast.error(err.message || t("toast_create_failed"));
       setSubmitting(false);
     }
   };
@@ -66,32 +114,21 @@ export function AddUserModal({ open, onClose, onSuccess }: AddUserModalProps) {
       <div className="relative bg-card border border-border rounded-2xl shadow-2xl w-full max-w-md p-6 z-10">
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-3">
-            <div
-              className="w-9 h-9 rounded-xl flex items-center justify-center"
-              style={{ background: "rgba(22,119,255,0.1)" }}
-            >
+            <div className="w-9 h-9 rounded-xl flex items-center justify-center" style={{ background: "rgba(22,119,255,0.1)" }}>
               <UserPlus size={18} style={{ color: "var(--cs-blue)" }} />
             </div>
             <div>
-              <h3 style={{ fontSize: "16px", fontWeight: 700 }}>Add User</h3>
-              <p style={{ fontSize: "12px", color: "var(--muted-foreground)" }}>
-                Create a new employee or client account
-              </p>
+              <h3 style={{ fontSize: "16px", fontWeight: 700 }}>{t("add_user")}</h3>
+              <p style={{ fontSize: "12px", color: "var(--muted-foreground)" }}>{t("create_new_account")}</p>
             </div>
           </div>
-          <button
-            onClick={handleClose}
-            className="p-2 rounded-lg hover:bg-accent transition-colors text-muted-foreground hover:text-foreground"
-          >
+          <button onClick={handleClose} className="p-2 rounded-lg hover:bg-accent transition-colors text-muted-foreground hover:text-foreground">
             <X size={16} />
           </button>
         </div>
-
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block mb-1.5" style={{ fontSize: "12.5px", fontWeight: 500 }}>
-              Full Name
-            </label>
+            <label className="block mb-1.5" style={{ fontSize: "12.5px", fontWeight: 500 }}>{t("full_name")}</label>
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -101,11 +138,8 @@ export function AddUserModal({ open, onClose, onSuccess }: AddUserModalProps) {
               autoFocus
             />
           </div>
-
           <div>
-            <label className="block mb-1.5" style={{ fontSize: "12.5px", fontWeight: 500 }}>
-              Email
-            </label>
+            <label className="block mb-1.5" style={{ fontSize: "12.5px", fontWeight: 500 }}>{t("email")}</label>
             <input
               type="email"
               value={email}
@@ -115,36 +149,50 @@ export function AddUserModal({ open, onClose, onSuccess }: AddUserModalProps) {
               style={{ fontSize: "13px" }}
             />
           </div>
-
           <div>
-            <label className="block mb-1.5" style={{ fontSize: "12.5px", fontWeight: 500 }}>
-              Password
-            </label>
+            <label className="block mb-1.5" style={{ fontSize: "12.5px", fontWeight: 500 }}>{t("password")}</label>
             <input
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Minimum 8 characters"
+              placeholder={t("password_placeholder")}
               className="w-full px-3 py-2 rounded-xl border border-border bg-background text-foreground placeholder:text-muted-foreground outline-none focus:border-primary transition-colors"
               style={{ fontSize: "13px" }}
             />
           </div>
-
           <div>
-            <label className="block mb-1.5" style={{ fontSize: "12.5px", fontWeight: 500 }}>
-              Role
-            </label>
+            <label className="block mb-1.5" style={{ fontSize: "12.5px", fontWeight: 500 }}>{t("col_role")}</label>
             <select
               value={role}
               onChange={(e) => setRole(e.target.value as AddableRole)}
               className="w-full px-3 py-2 rounded-xl border border-border bg-background text-foreground outline-none focus:border-primary transition-colors"
               style={{ fontSize: "13px" }}
             >
-              <option value="employee">Employee</option>
-              <option value="client">Client</option>
+              <option value="employee">{t("employee")}</option>
+              <option value="client">{t("client")}</option>
             </select>
           </div>
-
+          {role === "client" && (
+            <div>
+              <label className="block mb-1.5" style={{ fontSize: "12.5px", fontWeight: 500 }}>Company Type</label>
+              <select
+                value={companyTypeId}
+                onChange={(e) => setCompanyTypeId(e.target.value ? Number(e.target.value) : "")}
+                disabled={loadingCompanyTypes}
+                className="w-full px-3 py-2 rounded-xl border border-border bg-background text-foreground placeholder:text-muted-foreground outline-none focus:border-primary transition-colors"
+                style={{ fontSize: "13px" }}
+              >
+                <option value="">
+                  {loadingCompanyTypes ? "Loading company types..." : "Select company type"}
+                </option>
+                {companyTypes.map((companyType) => (
+                  <option key={companyType.id} value={companyType.id}>
+                    {companyType.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="flex gap-3 pt-1">
             <button
               type="button"
@@ -153,7 +201,7 @@ export function AddUserModal({ open, onClose, onSuccess }: AddUserModalProps) {
               className="flex-1 py-2.5 rounded-lg border border-border hover:bg-accent transition-colors disabled:opacity-50"
               style={{ fontSize: "13.5px", fontWeight: 500 }}
             >
-              Cancel
+              {t("cancel")}
             </button>
             <button
               type="submit"
@@ -164,10 +212,10 @@ export function AddUserModal({ open, onClose, onSuccess }: AddUserModalProps) {
               {submitting ? (
                 <>
                   <span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  Creating...
+                  {t("creating")}
                 </>
               ) : (
-                "Create User"
+                t("create_user")
               )}
             </button>
           </div>

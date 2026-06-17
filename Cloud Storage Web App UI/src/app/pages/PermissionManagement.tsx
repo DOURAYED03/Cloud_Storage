@@ -3,6 +3,7 @@ import { Save, Shield, Folder, Search } from "lucide-react";
 import { toast } from "sonner";
 import { AppLayout } from "../components/layout/AppLayout";
 import { type Role } from "../context/AppContext";
+import { useLanguage } from "../context/LanguageContext";
 import {
   getAdminFolders,
   getAdminUsers,
@@ -47,9 +48,10 @@ function Toggle({ checked, onChange }: { checked: boolean; onChange: () => void 
 }
 
 export function PermissionManagement() {
-  const [folders, setFolders] = useState<Array<{ id: string; name: string }>>([]);
+  const { t } = useLanguage();
+  const [folders, setFolders] = useState<Array<{ id: string; name: string; displayName: string }>>([]);
   const [users, setUsers] = useState<PermissionUser[]>([]);
-  const [selectedFolder, setSelectedFolder] = useState<{ id: string; name: string } | null>(null);
+  const [selectedFolder, setSelectedFolder] = useState<{ id: string; name: string; displayName: string } | null>(null);
   const [perms, setPerms] = useState<PermsMap>({});
   const [search, setSearch] = useState("");
   const [loadingPerms, setLoadingPerms] = useState(false);
@@ -59,7 +61,14 @@ export function PermissionManagement() {
     const loadData = async () => {
       try {
         const [folderData, userData] = await Promise.all([getAdminFolders(), getAdminUsers()]);
-        const mappedFolders = folderData.map((folder: ApiFolder) => ({ id: String(folder.id), name: folder.name }));
+        const mappedFolders = folderData.map((folder: ApiFolder) => ({
+          id: String(folder.id),
+          name: folder.name,
+          displayName:
+            folder.owner_role === "client" && folder.owner_name
+              ? `${folder.name} - ${folder.owner_name}`
+              : folder.name,
+        }));
         setFolders(mappedFolders);
         setSelectedFolder((current) => current ?? mappedFolders[0] ?? null);
         setUsers(userData.map((user: AdminUser) => ({
@@ -71,7 +80,7 @@ export function PermissionManagement() {
           createdAt: user.created_at || "",
         })));
       } catch (err: any) {
-        toast.error(err.message || "Failed to load permission data");
+        toast.error(err.message || t("toast_failed_load_perms"));
         setFolders([]);
         setUsers([]);
         setSelectedFolder(null);
@@ -101,7 +110,7 @@ export function PermissionManagement() {
           [selectedFolder.id]: folderPerms,
         }));
       } catch (err: any) {
-        toast.error(err.message || "Failed to load folder permissions");
+        toast.error(err.message || t("toast_failed_load_folder_perms"));
       } finally {
         setLoadingPerms(false);
       }
@@ -152,9 +161,9 @@ export function PermissionManagement() {
           };
         }),
       );
-      toast.success(`Permissions saved for "${selectedFolder.name}"`);
+      toast.success(t("toast_perms_saved").replace("{name}", selectedFolder.displayName));
     } catch (err: any) {
-      toast.error(err.message || "Failed to save permissions");
+      toast.error(err.message || t("toast_failed_save_perms"));
     } finally {
       setSaving(false);
     }
@@ -192,9 +201,9 @@ export function PermissionManagement() {
         >
           <Shield size={16} style={{ color: "var(--cs-blue)", marginTop: "2px" }} />
           <div>
-            <p style={{ fontSize: "13px", fontWeight: 600, color: "var(--cs-blue)" }}>Role-Based Access Control</p>
+            <p style={{ fontSize: "13px", fontWeight: 600, color: "var(--cs-blue)" }}>{t("rbac_title")}</p>
             <p style={{ fontSize: "12px", color: "var(--muted-foreground)" }}>
-              Configure per-folder permissions for each user. Admins always have full access. Changes take effect immediately after saving.
+              {t("rbac_desc")}
             </p>
           </div>
         </div>
@@ -204,7 +213,7 @@ export function PermissionManagement() {
           <div className="lg:col-span-1 bg-card border border-border rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-border" style={{ background: "var(--muted)" }}>
               <p style={{ fontSize: "12px", fontWeight: 600, color: "var(--muted-foreground)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                Select Folder
+                {t("select_folder")}
               </p>
             </div>
             <div className="py-2">
@@ -221,7 +230,7 @@ export function PermissionManagement() {
                   }}
                 >
                   <Folder size={15} style={{ color: selectedFolder?.id === folder.id ? "var(--cs-blue)" : "var(--muted-foreground)" }} />
-                  <span className="truncate">{folder.name}</span>
+                  <span className="truncate">{folder.displayName}</span>
                 </button>
               ))}
             </div>
@@ -232,7 +241,7 @@ export function PermissionManagement() {
             <div className="flex items-center justify-between px-5 py-3.5 border-b border-border" style={{ background: "var(--muted)" }}>
               <div className="flex items-center gap-2">
                 <Folder size={16} style={{ color: "var(--cs-blue)" }} />
-                <p style={{ fontSize: "14px", fontWeight: 600 }}>{selectedFolder?.name ?? "No folder selected"}</p>
+                <p style={{ fontSize: "14px", fontWeight: 600 }}>{selectedFolder?.displayName ?? t("no_folder_selected")}</p>
               </div>
               <div className="flex items-center gap-3">
                 <div className="relative">
@@ -240,7 +249,7 @@ export function PermissionManagement() {
                   <input
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Filter users..."
+                    placeholder={t("filter_users_placeholder")}
                     className="pl-8 pr-3 py-1.5 rounded-lg border border-border bg-background text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
                     style={{ fontSize: "12px", width: "150px" }}
                   />
@@ -254,11 +263,11 @@ export function PermissionManagement() {
                   {saving ? (
                     <>
                       <span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      Saving...
+                      {t("saving")}
                     </>
                   ) : (
                     <>
-                      <Save size={13} /> Save
+                      <Save size={13} /> {t("save")}
                     </>
                   )}
                 </button>
@@ -270,20 +279,20 @@ export function PermissionManagement() {
               className="grid px-5 py-3 border-b border-border"
               style={{ gridTemplateColumns: "2fr repeat(3, 1fr) 1fr", gap: "8px", background: "var(--muted)/50" }}
             >
-              <p style={{ fontSize: "11px", fontWeight: 600, color: "var(--muted-foreground)", textTransform: "uppercase" }}>User</p>
-              {["View", "Upload", "Download"].map((label) => (
+              <p style={{ fontSize: "11px", fontWeight: 600, color: "var(--muted-foreground)", textTransform: "uppercase" }}>{t("col_user")}</p>
+              {[t("col_view"), t("col_upload"), t("col_download")].map((label) => (
                 <p key={label} className="text-center" style={{ fontSize: "11px", fontWeight: 600, color: "var(--muted-foreground)", textTransform: "uppercase" }}>
                   {label}
                 </p>
               ))}
-              <p className="text-center" style={{ fontSize: "11px", fontWeight: 600, color: "var(--muted-foreground)", textTransform: "uppercase" }}>Quick</p>
+              <p className="text-center" style={{ fontSize: "11px", fontWeight: 600, color: "var(--muted-foreground)", textTransform: "uppercase" }}>{t("col_quick")}</p>
             </div>
 
             {/* User rows */}
             <div className="divide-y divide-border">
               {loadingPerms ? (
                 <div className="py-10 text-center" style={{ color: "var(--muted-foreground)", fontSize: "13px" }}>
-                  Loading permissions...
+                  {t("loading_permissions")}
                 </div>
               ) : filtered.map((user) => {
                 const p = getPerms(user.id);
@@ -308,7 +317,7 @@ export function PermissionManagement() {
                           className="px-1.5 py-0.5 rounded"
                           style={{ fontSize: "9px", fontWeight: 700, background: rs.bg, color: rs.color, textTransform: "uppercase" }}
                         >
-                          {user.role}
+                          {t("role." + user.role)}
                         </span>
                       </div>
                     </div>
@@ -326,7 +335,7 @@ export function PermissionManagement() {
                           color: hasAny ? "var(--cs-red)" : "var(--cs-green)",
                         }}
                       >
-                        {hasAny ? "Revoke" : "Grant"}
+                        {hasAny ? t("revoke") : t("grant")}
                       </button>
                     </div>
                   </div>
@@ -336,7 +345,7 @@ export function PermissionManagement() {
 
             {!loadingPerms && filtered.length === 0 && (
               <div className="py-10 text-center" style={{ color: "var(--muted-foreground)", fontSize: "13px" }}>
-                No users found.
+                {t("no_users_found")}
               </div>
             )}
           </div>

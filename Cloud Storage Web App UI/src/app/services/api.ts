@@ -19,6 +19,7 @@ export interface Folder {
   parent_folder_id: number | null;
   owner_id?: number | null;
   owner_name?: string | null;
+  owner_role?: string | null;
   created_at?: string | null;
   can_view?: number;
   can_upload?: number;
@@ -31,12 +32,13 @@ export interface FileItem {
   size: number;
   type: string;
   created_at: string;
+  folder_id?: number;
   owner_name?: string | null;
   can_download?: number;
 }
 
 // Axios instance configuration
-const api = axios.create({
+export const api = axios.create({
   baseURL: 'http://localhost:8081/api',
   withCredentials: true,
 });
@@ -76,6 +78,11 @@ export const logout = async (): Promise<void> => {
 
 export const getMe = async (): Promise<AuthUser> => {
   const response = await api.get<ApiResponse<AuthUser>>('/me');
+  return handleResponse(response);
+};
+
+export const updateProfile = async (name: string, email: string): Promise<AuthUser> => {
+  const response = await api.post<ApiResponse<AuthUser>>('/settings/profile', { name, email });
   return handleResponse(response);
 };
 
@@ -150,6 +157,8 @@ export const employeeUpload = async (folderId: number, file: File): Promise<File
   return handleResponse(response);
 };
 
+export const clientUpload = employeeUpload;
+
 // Admin overview, logs, and users API helpers
 export interface AdminOverview {
   users: {
@@ -214,7 +223,8 @@ export const getAdminUsers = async (): Promise<AdminUser[]> => {
 
   if (Array.isArray(payload)) return payload;
   if ('data' in payload && Array.isArray(payload.data)) return payload.data;
-  return payload.users ?? [];
+  if ('users' in payload && Array.isArray(payload.users)) return payload.users;
+  return [];
 };
 
 export interface CreateAdminUserPayload {
@@ -225,34 +235,39 @@ export interface CreateAdminUserPayload {
 }
 
 export const createAdminUser = async (payload: CreateAdminUserPayload): Promise<AdminUser> => {
-  const segment = payload.role === 'client' ? 'clients' : 'employees';
-  const formData = new URLSearchParams();
-  formData.append('name', payload.name);
-  formData.append('email', payload.email);
-  formData.append('password', payload.password);
-
-  const response = await api.post<{ success?: boolean; message?: string; user?: AdminUser; errors?: Record<string, string> }>(
-    `/admin/${segment}/store`,
-    formData,
+  const response = await api.post<ApiResponse<{ user: AdminUser }>>(
+    '/admin/users/store',
+    {
+      name: payload.name,
+      email: payload.email,
+      password: payload.password,
+      role: payload.role,
+    },
     {
       headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
+        'Content-Type': 'application/json',
       },
     },
   );
 
-  const body = response.data;
-
-  if (body.errors) {
-    const firstError = Object.values(body.errors)[0];
-    throw new Error(firstError || body.message || 'Validation failed');
+  if (response.data.status === 'error') {
+    const errors = response.data.data && typeof response.data.data === 'object'
+      ? Object.values(response.data.data as Record<string, string>)
+      : [];
+    throw new Error(errors[0] || response.data.message || 'Validation failed');
   }
 
-  if (!body.success || !body.user) {
-    throw new Error(body.message || 'Failed to create user');
+  const user = response.data.data?.user;
+  if (!user) {
+    throw new Error(response.data.message || 'Failed to create user');
   }
 
-  return body.user;
+  return user;
+};
+export const sendWelcomeEmail = async (payload: { email: string; password: string; name: string }): Promise<void> => {
+  // Assumes backend endpoint exists to handle email sending
+  // Adjust URL as needed based on server implementation
+  await api.post('/admin/send-welcome-email', payload);
 };
 
 export interface FolderPermission {
@@ -319,14 +334,35 @@ export const saveUserPermissions = async (
 };
 
 export const deleteAdminUser = async (id: number, role: 'employee' | 'client' | 'admin'): Promise<void> => {
-  const segment = role === 'client' ? 'clients' : 'employees';
-  const response = await api.post<{ success?: boolean; message?: string }>(`/admin/${segment}/delete/${id}`);
-  const payload = unwrapApiResponse(response);
-
-  if (payload && typeof payload === 'object' && 'message' in payload && !('success' in payload)) {
-    throw new Error(payload.message || 'Delete failed');
-  }
+  await api.post<ApiResponse<void>>(`/admin/users/delete/${id}`);
 };
+
+export interface UpdateAdminUserPayload {
+  name: string;
+  email: string;
+  role: 'employee' | 'client' | 'admin';
+  password?: string;
+}
+
+
+export const updateAdminUser = async (
+  id: number,
+  payload: UpdateAdminUserPayload,
+): Promise<AdminUser> => {
+  const response = await api.post<ApiResponse<{ user: AdminUser }>>(`/admin/users/update/${id}`, {
+    name: payload.name,
+    email: payload.email,
+    role: payload.role,
+    password: payload.password,
+  });
+
+  // Backend responds with respondSuccess(['user' => ...], 'User updated')
+  const result = unwrapApiResponse<{ user: AdminUser }>(response as any);
+  return result.user;
+};
+
+
+
 
 export const getAdminFoldersWithMeta = async (): Promise<Folder[]> => {
   const response = await api.get<{ folders: Folder[] }>('/admin/folders');
@@ -339,30 +375,60 @@ export const deleteAdminFile = async (fileId: number): Promise<void> => {
   handleResponse(response);
 };
 
+export const getFilesByFolderIds = async (folderIds: number[]): Promise<FileItem[]> => {
+  if (!folderIds.length) return [];
+  const response = await api.get<ApiResponse<FileItem[]>>(`/files/by-folders?ids=${folderIds.join(',')}`);
+  return handleResponse(response);
+};
+
 export const getVisibleFiles = async (role: AuthUser['user_role'] | 'admin' | 'employee' | 'client'): Promise<FileItem[]> => {
   const isPermissionBased = role === 'employee' || role === 'client';
   const folderLoader = isPermissionBased ? getEmployeeFolders : getAdminFolders;
   const fileLoader = isPermissionBased ? getEmployeeFolderFiles : getAdminFolderFiles;
   const folders = await folderLoader();
-  const fileGroups = await Promise.all(
-    folders.map(async (folder) => {
-      try {
-        const files = await fileLoader(folder.id);
-        return files.map((file) => ({
-          ...file,
-          owner_name: folder.owner_name ?? null,
-        }));
-      } catch {
-        return [];
-      }
-    }),
-  );
 
-  return fileGroups.flat().sort((a, b) => {
-    const left = new Date(a.created_at || 0).getTime();
-    const right = new Date(b.created_at || 0).getTime();
-    return right - left;
+  // Map folder IDs to owner names for later enrichment
+  const folderMap = new Map<number, { owner_name: string | null }>();
+  const folderIds: number[] = [];
+  folders.forEach((f) => {
+    folderMap.set(f.id, { owner_name: f.owner_name ?? null });
+    folderIds.push(f.id);
   });
+
+  // Try bulk fetch first
+  try {
+    const files = await getFilesByFolderIds(folderIds);
+    const enriched = files.map((file) => ({
+      ...file,
+      owner_name: folderMap.get(file.folder_id ?? 0)?.owner_name ?? null,
+    }));
+    return enriched.sort((a, b) => {
+      const left = new Date(a.created_at || 0).getTime();
+      const right = new Date(b.created_at || 0).getTime();
+      return right - left;
+    });
+  } catch {
+    // Fallback to per-folder fetching (original logic)
+    const fileGroups = await Promise.all(
+      folders.map(async (folder) => {
+        try {
+          const files = await fileLoader(folder.id);
+          return files.map((file) => ({
+            ...file,
+            folder_id: folder.id,
+            owner_name: folder.owner_name ?? null,
+          }));
+        } catch {
+          return [];
+        }
+      })
+    );
+    return fileGroups.flat().sort((a, b) => {
+      const left = new Date(a.created_at || 0).getTime();
+      const right = new Date(b.created_at || 0).getTime();
+      return right - left;
+    });
+  }
 };
 
 const parseDownloadError = async (data: Blob): Promise<string> => {
@@ -408,4 +474,3 @@ export const downloadFile = async (fileId: number, filename: string): Promise<vo
   document.body.removeChild(link);
   window.URL.revokeObjectURL(url);
 };
-
