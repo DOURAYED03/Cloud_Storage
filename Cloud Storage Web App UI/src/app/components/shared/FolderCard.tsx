@@ -1,5 +1,5 @@
 import { Folder, MoreHorizontal, Share2, Trash2, Edit3 } from "lucide-react";
-import { useState } from "react";
+import { memo, useState } from "react";
 
 export interface FolderItem {
   id: string;
@@ -31,7 +31,7 @@ const FOLDER_COLORS = [
   "var(--cs-yellow)",
 ];
 
-export function FolderCard({ folder, view = "grid", onOpen, onDelete, onShare, onRename }: FolderCardProps) {
+function FolderCardComponent({ folder, view = "grid", onOpen, onDelete, onShare, onRename }: FolderCardProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const color = folder.color ?? FOLDER_COLORS[parseInt(folder.id) % FOLDER_COLORS.length];
   const title = folder.displayName ?? folder.name;
@@ -130,3 +130,5 @@ export function FolderCard({ folder, view = "grid", onOpen, onDelete, onShare, o
     </div>
   );
 }
+
+export const FolderCard = memo(FolderCardComponent);

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { getMe, logout as apiLogout } from "../services/api";
 
 export type Role = "admin" | "employee" | "client";
@@ -93,25 +93,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }
 
 
+  const contextValue = useMemo(
+    () => ({
+      currentUser,
+      setCurrentUser,
+      isLoading,
+      setIsLoading,
+      theme,
+      setTheme,
+      toggleTheme,
+      sidebarCollapsed,
+      setSidebarCollapsed,
+      mobileSidebarOpen,
+      toggleMobileSidebar,
+      logout,
+      currentPage,
+      setCurrentPage,
+    }),
+    [currentUser, isLoading, theme, sidebarCollapsed, mobileSidebarOpen, currentPage],
+  );
+
   return (
-    <AppContext.Provider
-      value={{
-          currentUser,
-          setCurrentUser,
-          isLoading,
-          setIsLoading,
-          theme,
-          setTheme,
-          toggleTheme,
-          sidebarCollapsed,
-          setSidebarCollapsed,
-          mobileSidebarOpen,
-          toggleMobileSidebar,
-          logout,
-          currentPage,
-          setCurrentPage,
-        }}
-    >
+    <AppContext.Provider value={contextValue}>
       {children}
     </AppContext.Provider>
   );

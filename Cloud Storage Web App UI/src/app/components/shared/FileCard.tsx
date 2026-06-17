@@ -1,5 +1,5 @@
 import { FileText, FileImage, FileArchive, Download, MoreHorizontal, Eye, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { memo, useState } from "react";
 export interface FileItem {
   id: string;
   name: string;
@@ -29,7 +29,7 @@ interface FileCardProps {
   onPreview?: (file: FileItem) => void;
 }
 
-export function FileCard({ file, view = "grid", canDownload = true, onDownload, onDelete, onPreview }: FileCardProps) {
+function FileCardComponent({ file, view = "grid", canDownload = true, onDownload, onDelete, onPreview }: FileCardProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const cfg = TYPE_CONFIG[file?.type as keyof typeof TYPE_CONFIG] ?? TYPE_CONFIG.other;
   // Only show download if the file explicitly allows it
@@ -122,3 +122,5 @@ export function FileCard({ file, view = "grid", canDownload = true, onDownload, 
     </div>
   );
 }
+
+export const FileCard = memo(FileCardComponent);
