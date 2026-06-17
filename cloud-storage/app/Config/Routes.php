@@ -41,6 +41,7 @@ $routes->group('api', static function ($routes) {
 
     // General File Routes
     $routes->get('files/download/(:num)', 'Api\FileController::download/$1', ['filter' => 'auth']);
+    $routes->get('files/by-folders', 'Api\FileController::byFolders', ['filter' => 'auth']);
 });
 
 $routes->group('api/admin', ['filter' => ['auth', 'role:admin']], static function ($routes) {

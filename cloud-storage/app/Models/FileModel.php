@@ -46,4 +46,26 @@ class FileModel extends TenantModel
                     ->orderBy('filename', 'ASC')
                     ->findAll();
     }
+
+    /**
+     * Return every file that belongs to any of the given folders, in a
+     * single query. Avoids issuing one request per folder (N+1).
+     *
+     * Ordered by created_at DESC with an id DESC tie-breaker so the order
+     * stays stable even for legacy rows where created_at is NULL.
+     *
+     * @param  int[] $ids
+     * @return object[]
+     */
+    public function getByFolderIds(array $ids): array
+    {
+        if (empty($ids)) {
+            return [];
+        }
+
+        return $this->whereIn('folder_id', $ids)
+                    ->orderBy('created_at', 'DESC')
+                    ->orderBy('id', 'DESC')
+                    ->findAll();
+    }
 }

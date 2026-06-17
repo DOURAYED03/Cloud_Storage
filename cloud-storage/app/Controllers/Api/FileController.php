@@ -142,6 +142,69 @@ class FileController extends BaseApiController
         ]);
     }
 
+    // --- BULK LISTING ---
+
+    /**
+     * Return files for multiple folders at once: GET /api/files/by-folders?ids=1,2,3
+     *
+     * Authorization:
+     *  - admin: tenant isolation handled by TenantModel.
+     *  - employee/client: only folders the user can view are returned
+     *    (resolved in a single permission query; unauthorized folders are
+     *    silently filtered out).
+     */
+    public function byFolders()
+    {
+        $userId   = session()->get('user_id');
+        $userRole = session()->get('user_role');
+
+        if (! $userId) {
+            return $this->respondError('Unauthenticated', 401);
+        }
+
+        $rawIds = (string) ($this->request->getGet('ids') ?? '');
+        $ids    = array_values(array_filter(
+            array_map('intval', explode(',', $rawIds)),
+            static fn ($id) => $id > 0
+        ));
+
+        if (empty($ids)) {
+            return $this->respondSuccess([]);
+        }
+
+        // Restrict to viewable folders for non-admin roles.
+        if (in_array($userRole, ['employee', 'client'], true)) {
+            $permissionModel = new PermissionModel();
+            $allowed = $permissionModel->whereIn('folder_id', $ids)
+                                       ->where('user_id', $userId)
+                                       ->where('can_view', 1)
+                                       ->findAll();
+
+            $ids = array_values(array_map(static fn ($p) => (int) $p->folder_id, $allowed));
+
+            if (empty($ids)) {
+                return $this->respondSuccess([]);
+            }
+        }
+
+        $fileModel = new FileModel();
+        $files     = $fileModel->getByFolderIds($ids);
+
+        $data = [];
+        foreach ($files as $file) {
+            $data[] = [
+                'id'         => (int) $file->id,
+                'filename'   => $file->filename,
+                'size'       => (int) $file->size,
+                'type'       => $file->type,
+                'created_at' => $file->created_at,
+                'folder_id'  => (int) $file->folder_id,
+            ];
+        }
+
+        return $this->respondSuccess($data);
+    }
+
     // --- DOWNLOAD ---
 
     public function download(int $fileId)
