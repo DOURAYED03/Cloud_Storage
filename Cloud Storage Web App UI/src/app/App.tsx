@@ -203,6 +203,7 @@ function AppRoutes() {
         {
           path: "/unauthorized",
           element: <UnauthorizedPage />,
+
         },
         {
           path: "/error",
