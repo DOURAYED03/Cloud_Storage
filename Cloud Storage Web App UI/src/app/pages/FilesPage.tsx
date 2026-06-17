@@ -34,6 +34,16 @@ const TYPE_STAT_CONFIG = [
   { type: "archive" as FileType, labelKey: "files_archives", color: "var(--cs-orange)" },
 ];
 
+// Hoisted to module scope so it is allocated once, not per rendered row.
+const TYPE_COLORS: Record<string, { color: string; bg: string; label: string }> = {
+  pdf: { color: "var(--cs-red)", bg: "rgba(255,77,79,0.1)", label: "PDF" },
+  image: { color: "var(--cs-blue)", bg: "rgba(22,119,255,0.1)", label: "IMG" },
+  sheet: { color: "var(--cs-purple)", bg: "rgba(114,46,209,0.1)", label: "XLSX" },
+  archive: { color: "var(--cs-orange)", bg: "rgba(250,140,22,0.1)", label: "ZIP" },
+  doc: { color: "var(--cs-cyan)", bg: "rgba(19,194,194,0.1)", label: "DOC" },
+  other: { color: "var(--muted-foreground)", bg: "var(--muted)", label: "FILE" },
+};
+
 export function FilesPage() {
   const { currentUser } = useApp();
   const { t } = useLanguage();
@@ -67,21 +77,26 @@ export function FilesPage() {
   }, [currentUser]);
 
   const files = useMemo(() => apiFiles.map(mapApiFile), [apiFiles]);
-  const typeStats = useMemo(() => TYPE_STAT_CONFIG.map((config) => {
-    const matching = apiFiles.filter((file) => mapApiFile(file).type === config.type);
-    return {
-      ...config,
-      count: matching.length,
-      size: formatBytes(matching.reduce((sum, file) => sum + file.size, 0)),
-    };
-  }), [apiFiles]);
+  const typeStats = useMemo(() => {
+    // Pair each api file with its already-mapped counterpart once, instead
+    // of re-running mapApiFile for every type config.
+    const mapped = apiFiles.map((file, i) => ({ api: file, ui: files[i] }));
+    return TYPE_STAT_CONFIG.map((config) => {
+      const matching = mapped.filter((m) => m.ui.type === config.type);
+      return {
+        ...config,
+        count: matching.length,
+        size: formatBytes(matching.reduce((sum, m) => sum + m.api.size, 0)),
+      };
+    });
+  }, [apiFiles, files]);
 
-  const filtered = files.filter((f) => {
+  const filtered = useMemo(() => files.filter((f) => {
     const matchSearch = f.name.toLowerCase().includes(search.toLowerCase()) ||
       f.owner.toLowerCase().includes(search.toLowerCase());
     const matchType = typeFilter === "all" || f.type === typeFilter;
     return matchSearch && matchType;
-  });
+  }), [files, search, typeFilter]);
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
@@ -314,14 +329,6 @@ export function FilesPage() {
             </div>
             <div className="divide-y divide-border">
               {filtered.map((file) => {
-                const TYPE_COLORS: Record<string, { color: string; bg: string; label: string }> = {
-                  pdf: { color: "var(--cs-red)", bg: "rgba(255,77,79,0.1)", label: "PDF" },
-                  image: { color: "var(--cs-blue)", bg: "rgba(22,119,255,0.1)", label: "IMG" },
-                  "sheet": { color: "var(--cs-purple)", bg: "rgba(114,46,209,0.1)", label: "XLSX" },
-                  archive: { color: "var(--cs-orange)", bg: "rgba(250,140,22,0.1)", label: "ZIP" },
-                  doc: { color: "var(--cs-cyan)", bg: "rgba(19,194,194,0.1)", label: "DOC" },
-                  other: { color: "var(--muted-foreground)", bg: "var(--muted)", label: "FILE" },
-                };
                 const tc = TYPE_COLORS[file.type] ?? TYPE_COLORS.other;
                 const isSelected = selectedFiles.has(file.id);
                 return (
