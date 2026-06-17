@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   Search,
   Upload,
@@ -132,11 +132,30 @@ export function FolderExplorer() {
 
   const currentFolder = folders.find((f) => f.id === currentFolderId);
 
-  const navigateToFolder = (folder: UIFolderItem) => {
+  const navigateToFolder = useCallback((folder: UIFolderItem) => {
     setBreadcrumbs((prev) => [...prev, { id: folder.id, name: folder.name }]);
     setCurrentFolderId(folder.id);
     setSearch("");
-  };
+  }, []);
+
+  // Stable handlers passed to FileCard / FolderCard so their React.memo is
+  // effective (a new inline function on every render would defeat it).
+  const handleFolderDelete = useCallback((f: UIFolderItem) => setDeleteTarget(f), []);
+  const handleFolderShare = useCallback(
+    (f: UIFolderItem) => toast.success(`Sharing link copied for "${f.name}"`),
+    [],
+  );
+  const handleFolderRename = useCallback((f: UIFolderItem) => toast.info(`Rename: ${f.name}`), []);
+
+  const handleFileDownload = useCallback(async (f: UIFileItem) => {
+    try {
+      await downloadFile(parseInt(f.id.replace(/\D/g, "")) || 1, f.name);
+    } catch (e) {
+      toast.error("Download failed");
+    }
+  }, []);
+  const handleFileDelete = useCallback((f: UIFileItem) => setDeleteTarget(f), []);
+  const handleFilePreview = useCallback((f: UIFileItem) => setPreviewFile(f), []);
 
   const navigateTo = (index: number) => {
     if (index === -1) {
@@ -358,9 +377,9 @@ export function FolderExplorer() {
                   folder={folder}
                   view="grid"
                   onOpen={navigateToFolder}
-                  onDelete={(f) => setDeleteTarget(f)}
-                  onShare={(f) => toast.success(`Sharing link copied for "${f.name}"`)}
-                  onRename={(f) => toast.info(`Rename: ${f.name}`)}
+                  onDelete={handleFolderDelete}
+                  onShare={handleFolderShare}
+                  onRename={handleFolderRename}
                 />
               ))}
             </div>
@@ -372,8 +391,8 @@ export function FolderExplorer() {
                   folder={folder}
                   view="list"
                   onOpen={navigateToFolder}
-                  onDelete={(f) => setDeleteTarget(f)}
-                  onShare={(f) => toast.success(`Sharing link copied for "${f.name}"`)}
+                  onDelete={handleFolderDelete}
+                  onShare={handleFolderShare}
                 />
               ))}
             </div>
@@ -401,9 +420,9 @@ export function FolderExplorer() {
                 folder={folder}
                 view="grid"
                 onOpen={navigateToFolder}
-                onDelete={(f) => setDeleteTarget(f)}
-                onShare={(f) => toast.success(`Sharing link copied for "${f.name}"`)}
-                onRename={(f) => toast.info(`Rename: ${f.name}`)}
+                onDelete={handleFolderDelete}
+                onShare={handleFolderShare}
+                onRename={handleFolderRename}
               />
             ))}
             {filteredFiles.map((file) => (
@@ -411,15 +430,9 @@ export function FolderExplorer() {
                 key={file.id}
                 file={file}
                 view="grid"
-                onDownload={async (f) => {
-                  try {
-                    await downloadFile(parseInt(f.id.replace(/\D/g, "")) || 1, f.name);
-                  } catch (e) {
-                    toast.error("Download failed");
-                  }
-                }}
-                onDelete={(f) => setDeleteTarget(f)}
-                onPreview={(f) => setPreviewFile(f)}
+                onDownload={handleFileDownload}
+                onDelete={handleFileDelete}
+                onPreview={handleFilePreview}
               />
             ))}
           </div>
@@ -431,8 +444,8 @@ export function FolderExplorer() {
                 folder={folder}
                 view="list"
                 onOpen={navigateToFolder}
-                onDelete={(f) => setDeleteTarget(f)}
-                onShare={(f) => toast.success(`Sharing link copied for "${f.name}"`)}
+                onDelete={handleFolderDelete}
+                onShare={handleFolderShare}
               />
             ))}
             {filteredFiles.map((file) => (
@@ -440,15 +453,9 @@ export function FolderExplorer() {
                 key={file.id}
                 file={file}
                 view="list"
-                onDownload={async (f) => {
-                  try {
-                    await downloadFile(parseInt(f.id.replace(/\D/g, "")) || 1, f.name);
-                  } catch (e) {
-                    toast.error("Download failed");
-                  }
-                }}
-                onDelete={(f) => setDeleteTarget(f)}
-                onPreview={(f) => setPreviewFile(f)}
+                onDownload={handleFileDownload}
+                onDelete={handleFileDelete}
+                onPreview={handleFilePreview}
               />
             ))}
           </div>
