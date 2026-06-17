@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Search, Filter, Download, Trash2, Eye, Upload, Grid3x3, List,
   FileText, FileImage, FileSpreadsheet , FileArchive, SlidersHorizontal
@@ -109,6 +109,17 @@ export function FilesPage() {
       toast.error(err.message || "Delete failed");
     }
   };
+
+  // Stable handlers for the memoized FileCard (grid view).
+  const handleCardDownload = useCallback(async (f: FileItem) => {
+    try {
+      await downloadFile(Number(f.id), f.name);
+    } catch (e) {
+      toast.error('Download failed');
+    }
+  }, []);
+  const handleCardDelete = useCallback((f: FileItem) => setDeleteTarget(f), []);
+  const handleCardPreview = useCallback((f: FileItem) => setPreviewFile(f), []);
 
   const toggleSelect = (id: string) => {
     setSelectedFiles((prev) => {
@@ -393,15 +404,9 @@ export function FilesPage() {
                 key={file.id}
                 file={file}
                 view="grid"
-                onDownload={async (f) => {
-                  try {
-                    await downloadFile(Number(f.id), f.name);
-                  } catch (e) {
-                    toast.error('Download failed');
-                  }
-                }}
-                onDelete={(f) => setDeleteTarget(f)}
-                onPreview={(f) => setPreviewFile(f)}
+                onDownload={handleCardDownload}
+                onDelete={handleCardDelete}
+                onPreview={handleCardPreview}
               />
             ))}
           </div>
