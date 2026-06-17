@@ -1,0 +1,27 @@
+<?php
+
+namespace App\Database\Migrations;
+
+use CodeIgniter\Database\Migration;
+
+/**
+ * Backward/forward compatibility migration.
+ *
+ * Intentionally does nothing.
+ *
+ * This placeholder exists because CI4 apps sometimes require a unique
+ * timestamped migration for UI/test sync.
+ */
+class AddCompanyTypeFoldersToTemplatesIndex extends Migration
+{
+    public function up()
+    {
+        // no-op
+    }
+
+    public function down()
+    {
+        // no-op
+    }
+}
+

@@ -1,0 +1,1 @@
+{"root":["./resources/js/app.tsx","./resources/js/api.ts","./resources/js/auth.tsx","./resources/js/main.tsx","./resources/js/types.ts","./resources/js/components/appshell.tsx","./resources/js/components/protectedroute.tsx","./resources/js/pages/dashboardpage.tsx","./resources/js/pages/loginpage.tsx"],"version":"5.9.3"}

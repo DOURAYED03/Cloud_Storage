@@ -1,0 +1,18 @@
+<?php
+
+namespace App\Database\Migrations;
+
+use CodeIgniter\Database\Migration;
+
+class AddCreatedByToClients extends Migration
+{
+    public function up()
+    {
+        // No operation needed; column added in CreateClientsTable migration.
+    }
+
+    public function down()
+    {
+        // No rollback needed.
+    }
+}

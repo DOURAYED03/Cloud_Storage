@@ -1,0 +1,49 @@
+<?php
+
+namespace App\Database\Migrations;
+
+use CodeIgniter\Database\Migration;
+
+class AddClientsCompanyTypeNotNullBackfill extends Migration
+{
+    public function up()
+    {
+        // Enforce NOT NULL only if column exists.
+        // This migration is intentionally conservative: it does NOT alter existing rows.
+        // If you need strict NOT NULL, you should backfill company_type_id before enabling.
+        $db = \Config\Database::connect();
+
+        $cols = $db->query("SHOW COLUMNS FROM clients LIKE 'company_type_id'")->getResultArray();
+        if (empty($cols)) {
+            return;
+        }
+
+        // Try to modify to NOT NULL; if your DB rejects due to NULL rows,
+        // you must backfill manually.
+        try {
+            $this->forge->modifyColumn('clients', 'company_type_id', [
+                'type'       => 'INT',
+                'constraint' => 11,
+                'unsigned'   => true,
+                'null'       => false,
+            ]);
+        } catch (\Throwable $e) {
+            // Leave it nullable to avoid breaking existing data.
+        }
+    }
+
+    public function down()
+    {
+        try {
+            $this->forge->modifyColumn('clients', 'company_type_id', [
+                'type'       => 'INT',
+                'constraint' => 11,
+                'unsigned'   => true,
+                'null'       => true,
+            ]);
+        } catch (\Throwable $e) {
+            // no-op
+        }
+    }
+}
+

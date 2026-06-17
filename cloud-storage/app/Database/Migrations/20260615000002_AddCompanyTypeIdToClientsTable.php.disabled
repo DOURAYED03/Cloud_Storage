@@ -1,0 +1,52 @@
+<?php
+
+namespace App\Database\Migrations;
+
+use CodeIgniter\Database\Migration;
+
+class AddCompanyTypeIdToClientsTable extends Migration
+{
+    public function up()
+    {
+        // Add non-nullable column with a temporary default not possible without existing rows.
+        // This migration will add the column as nullable first, then enforce NOT NULL.
+        // If your DB already has client rows, you must backfill manually before enforcing.
+
+        $fields = [
+            'company_type_id' => [
+                'type'       => 'INT',
+                'constraint' => 11,
+                'unsigned'   => true,
+                'null'       => true,
+            ],
+        ];
+
+        $this->forge->addColumn('clients', $fields);
+
+        // Enforce referential integrity.
+        $this->forge->addForeignKey(
+            'company_type_id',
+            'company_types',
+            'id',
+            'RESTRICT',
+            'RESTRICT',
+            'fk_clients_company_type'
+        );
+
+        // If you want strict NOT NULL immediately, ensure existing rows are backfilled.
+        // $this->forge->modifyColumn('clients', 'company_type_id', [
+        //     'type'       => 'INT',
+        //     'constraint' => 11,
+        //     'unsigned'   => true,
+        //     'null'       => false,
+        // ]);
+    }
+
+    public function down()
+    {
+        // Drop FK first (Forge sometimes requires manual drop depending on CI4 version).
+        // Then drop the column.
+        $this->forge->dropColumn('clients', 'company_type_id');
+    }
+}
+

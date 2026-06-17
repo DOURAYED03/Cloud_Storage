@@ -1,0 +1,26 @@
+{
+  "_antd-C2NjPa5B.js": {
+    "file": "assets/antd-C2NjPa5B.js",
+    "name": "antd"
+  },
+  "_react-B53LCyc9.js": {
+    "file": "assets/react-B53LCyc9.js",
+    "name": "react",
+    "imports": [
+      "_antd-C2NjPa5B.js"
+    ]
+  },
+  "index.html": {
+    "file": "assets/index-YmMykMD3.js",
+    "name": "index",
+    "src": "index.html",
+    "isEntry": true,
+    "imports": [
+      "_antd-C2NjPa5B.js",
+      "_react-B53LCyc9.js"
+    ],
+    "css": [
+      "assets/index-DNXSP1DU.css"
+    ]
+  }
+}
