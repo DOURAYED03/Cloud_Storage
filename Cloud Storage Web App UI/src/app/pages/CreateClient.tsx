@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import { Plus } from 'lucide-react';
 import { AppLayout } from '../components/layout/AppLayout';
 import { useLanguage } from '../context/LanguageContext';
 import { useApp } from '../context/AppContext';
 import { getCompanyTypes, provisionClient } from '../services/clientProvisioningApi';
+import CreateCompanyTypeModal from '../components/CreateCompanyTypeModal';
 
 export type CompanyType = { id: number; name: string };
 export type FolderTreeNode = { id: number; name: string; children?: FolderTreeNode[] };
@@ -56,6 +58,10 @@ function FolderTree({ nodes, level = 0 }: { nodes: FolderTreeNode[]; level?: num
 
 type FlowState = 'idle' | 'loading' | 'success' | 'error';
 
+// Dummy no-ops for modal props we don't need in this context
+const noop = async () => {};
+const noopDispatch = () => {};
+
 export function CreateClient() {
   const { currentUser } = useApp();
   const { t } = useLanguage();
@@ -69,15 +75,18 @@ export function CreateClient() {
   const [companyTypeId, setCompanyTypeId] = useState<number | ''>('');
 
   const [companyTypes, setCompanyTypes] = useState<CompanyType[]>([]);
+  const [showCreateTemplateModal, setShowCreateTemplateModal] = useState(false);
 
   const [created, setCreated] = useState<ClientProvisionResponse | null>(null);
 
-  useEffect(() => {
+  const loadCompanyTypes = () => {
     getCompanyTypes()
       .then((types) => setCompanyTypes(types))
-      .catch(() => {
-        setCompanyTypes([]);
-      });
+      .catch(() => setCompanyTypes([]));
+  };
+
+  useEffect(() => {
+    loadCompanyTypes();
   }, []);
 
   const canSubmit = useMemo(() => {
@@ -155,6 +164,20 @@ export function CreateClient() {
     return created.folders as any;
   }, [created]);
 
+  // Called by CreateCompanyTypeModal after a new template is saved
+  const handleTemplateCreated = async () => {
+    loadCompanyTypes();
+  };
+
+  const handleSelectChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const val = e.target.value;
+    if (val === '__create_new__') {
+      setShowCreateTemplateModal(true);
+      return;
+    }
+    setCompanyTypeId(val ? Number(val) : '');
+  };
+
   return (
     <AppLayout>
       <div className="max-w-3xl mx-auto space-y-6">
@@ -201,11 +224,14 @@ export function CreateClient() {
             </div>
 
             <div>
-              <label className="block text-xs text-muted-foreground mb-1">Company Type</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs text-muted-foreground">Company Type</label>
+              
+              </div>
 
               <select
                 value={companyTypeId}
-                onChange={(e) => setCompanyTypeId(e.target.value ? Number(e.target.value) : '')}
+                onChange={handleSelectChange}
                 className="w-full px-3 py-2 rounded-xl border border-border bg-background text-foreground outline-none focus:border-primary"
               >
                 <option value="">Select company type</option>
@@ -214,8 +240,10 @@ export function CreateClient() {
                     {ct.name}
                   </option>
                 ))}
+                <option value="__create_new__" style={{ color: 'var(--cs-blue)', fontWeight: 600 }}>
+                  ＋ Create new template…
+                </option>
               </select>
-
               <p className="text-xs text-muted-foreground mt-1">
                 {t('company_type_required') || 'Required'}.
               </p>
@@ -282,7 +310,31 @@ export function CreateClient() {
           </div>
         )}
       </div>
+
+      {/* Create Company Type Modal — opened from either the button or the select option */}
+      <CreateCompanyTypeModal
+        open={showCreateTemplateModal}
+        onClose={() => setShowCreateTemplateModal(false)}
+        companyTypes={companyTypes}
+        selectedCompanyTypeId={typeof companyTypeId === 'number' ? companyTypeId : null}
+        templates={[]}
+        setTemplates={noopDispatch as any}
+        loadTemplates={noop as any}
+        reloadCompanyTypes={handleTemplateCreated}
+        setSelectedCompanyTypeId={(id) => {
+          if (typeof id === 'function') {
+            // functional update — resolve it against current value then set
+            const resolved = (id as (prev: number | null) => number | null)(
+              typeof companyTypeId === 'number' ? companyTypeId : null,
+            );
+            if (resolved !== null) setCompanyTypeId(resolved);
+          } else if (id !== null) {
+            setCompanyTypeId(id);
+          }
+        }}
+        setSaving={noopDispatch as any}
+        setLoadingTemplates={noopDispatch as any}
+      />
     </AppLayout>
   );
 }
-

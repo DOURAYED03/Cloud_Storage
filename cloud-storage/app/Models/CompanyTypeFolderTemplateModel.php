@@ -32,5 +32,26 @@ class CompanyTypeFolderTemplateModel extends TenantModel
             ->orderBy('name', 'ASC')
             ->findAll();
     }
+
+    public function updateVisibleTemplate(int $id, array $row): bool
+    {
+        $builder = $this->builder();
+        $this->applyTenantFilter($builder, true);
+
+        return $builder
+            ->where($this->primaryKey, $id)
+            ->set($row)
+            ->update();
+    }
+
+    public function deleteVisibleTemplate(int $id): bool
+    {
+        $builder = $this->builder();
+        $this->applyTenantFilter($builder, true);
+
+        return $builder
+            ->where($this->primaryKey, $id)
+            ->delete();
+    }
 }
 

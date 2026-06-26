@@ -44,7 +44,8 @@ export function SettingsPage() {
   // Initialize profile form with current user data
   useEffect(() => {
     if (currentUser) {
-      setProfileName(currentUser.user_name || "");
+      const name = (currentUser as any).user_name ?? (currentUser as any).name ?? "";
+      setProfileName(name);
     }
   }, [currentUser]);
 
@@ -213,7 +214,7 @@ export function SettingsPage() {
                   <input
                     id="role"
                     type="text"
-                    value={currentUser?.user_role ? t("role." + currentUser.user_role) : "Unknown"}
+                    value={(currentUser as any)?.user_role ? t("role." + (currentUser as any).user_role) : "Unknown"}
                     disabled
                     className="w-full px-3 py-2 rounded-lg border border-border bg-muted text-muted-foreground cursor-not-allowed capitalize"
                   />

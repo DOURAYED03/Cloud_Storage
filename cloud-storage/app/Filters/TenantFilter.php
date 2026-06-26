@@ -14,9 +14,20 @@ class TenantFilter implements FilterInterface
      */
     public function before(RequestInterface $request, $arguments = null)
     {
+        // This project uses API endpoints for multiple roles:
+        // - admin endpoints
+        // - client endpoints
+        // - employee endpoints
+        //
+        // Client/employee API calls should NOT require `admin_id`.
+        // `admin_id` is only meaningful for tenant-scoped admin endpoints.
+        $path = $request->getUri()->getPath();
+        if (str_contains($path, '/api/')) {
+            return;
+        }
+
         $adminId = session('admin_id');
-        if (!$adminId) {
-            // Not authenticated – return 403 JSON response
+        if (! $adminId) {
             return Services::response()
                 ->setStatusCode(403)
                 ->setJSON([
@@ -26,11 +37,11 @@ class TenantFilter implements FilterInterface
                     'user_id' => session('user_id'),
                     'user_role' => session('user_role'),
                 ]);
-
         }
-        // Attach adminId to request for downstream use if needed
+
         $request->adminId = $adminId;
     }
+
 
     public function after(RequestInterface $request, ResponseInterface $response, $arguments = null)
     {

@@ -11,6 +11,8 @@ import {
   downloadFile,
   getClientFolders,
   getVisibleFiles,
+  getAdminFolders,
+  getEmployeeFolders,
   type FileItem as ApiFileItem,
   type Folder as ApiFolder,
 } from "../services/api";
@@ -32,11 +34,20 @@ export function ClientPortal() {
 
       setLoading(true);
       try {
-        const [folderData, fileData] = await Promise.all([
-          getClientFolders(),
-          getVisibleFiles(currentUser.role),
-        ]);
-        setFolders(folderData);
+        // Fetch folders based on user role to avoid 403 errors
+        if (currentUser?.role === "client") {
+          const clientData = await getClientFolders();
+          setFolders(clientData);
+        } else if (currentUser?.role === "admin") {
+          const adminData = await getAdminFolders();
+          setFolders(adminData);
+        } else {
+          const employeeData = await getEmployeeFolders();
+          setFolders(employeeData);
+        }
+
+        // Load visible files for current user role
+        const fileData = await getVisibleFiles(currentUser.role);
         setApiFiles(fileData);
       } catch (err: any) {
         toast.error(err.message || "Failed to load shared content");
@@ -50,10 +61,15 @@ export function ClientPortal() {
     loadData();
   }, [currentUser]);
 
-  const sharedFolders: FolderItem[] = useMemo(() => folders.map(mapApiFolder), [folders]);
+  // Show all folders matching search (no parent_folder_id restriction)
+  const visibleFolders: FolderItem[] = useMemo(() => {
+    return folders
+      .filter((f) => f.name.toLowerCase().includes(search.toLowerCase()))
+      .map(mapApiFolder);
+  }, [folders, search]);
   const sharedFiles = useMemo(() => apiFiles.map((file) => ({ ...mapApiFile(file), shared: true })), [apiFiles]);
   const quickStats = [
-    { label: t("client_shared_folders"), value: String(sharedFolders.length), color: "var(--cs-blue)" },
+    { label: t("client_shared_folders"), value: String(visibleFolders.length), color: "var(--cs-blue)" },
     { label: t("client_shared_files"), value: String(sharedFiles.length), color: "var(--cs-green)" },
     { label: t("client_total_size"), value: formatBytes(sumFileBytes(apiFiles)), color: "var(--cs-purple)" },
   ];
@@ -114,14 +130,14 @@ export function ClientPortal() {
         </div>
 
         {/* Shared Folders */}
-        {sharedFolders.length > 0 && (
+        {visibleFolders.length > 0 && (
           <div>
             <div className="flex items-center gap-2 mb-4">
               <Folder size={16} style={{ color: "var(--cs-blue)" }} />
               <p style={{ fontSize: "14px", fontWeight: 600 }}>{t("client_shared_folders")}</p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {sharedFolders.map((folder) => (
+              {visibleFolders.map((folder) => (
                 <FolderCard key={folder.id} folder={folder} />
               ))}
             </div>
@@ -237,7 +253,7 @@ export function ClientPortal() {
 
             {!loading && filtered.length === 0 && (
               <div className="py-10 text-center" style={{ fontSize: "13px", color: "var(--muted-foreground)" }}>
-                {sharedFolders.length > 0
+                {visibleFolders.length > 0
                   ? t("client_no_files_yet")
                   : t("client_no_files_shared")}
               </div>

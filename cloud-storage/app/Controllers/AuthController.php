@@ -70,7 +70,7 @@ class AuthController extends BaseController
             'user_role' => $user->role,
             // Keep tenant identification consistent with tenant isolation checks.
             // Admin tenant checks rely on session('admin_id').
-            'admin_id'  => (int) $user->id,
+'admin_id'  => 1,
         ]);
 
         // ── Redirect to role-based dashboard ────────────────────

@@ -1,3 +1,5 @@
+declare module "*.png";
+
 import logo from "../../../assets/logo.png";
 import { cn } from "../ui/utils";
 

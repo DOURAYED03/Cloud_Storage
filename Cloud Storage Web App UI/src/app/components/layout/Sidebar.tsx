@@ -21,6 +21,7 @@ type NavId =
   | "admin-dashboard"
   | "admin-users"
   | "admin-folders"
+  | "admin-folder-templates"
   | "admin-files"
   | "admin-permissions"
   | "admin-logs"
@@ -84,6 +85,12 @@ const NAV_ITEMS: NavItem[] = [
     roles: ["admin", "employee"],
   },
   {
+    id: "admin-folder-templates",
+    label: "nav_admin_folder_templates",
+    icon: <Folder size={18} />,
+    roles: ["admin"],
+  },
+  {
     id: "admin-files",
     label: "nav_admin_files",
     icon: <Files size={18} />,
@@ -119,6 +126,8 @@ function navIdToPath(id: NavId): string {
       return "/admin/users";
     case "admin-folders":
       return "/admin/folders";
+    case "admin-folder-templates":
+      return "/admin/folder-templates";
     case "admin-files":
       return "/admin/files";
     case "admin-permissions":

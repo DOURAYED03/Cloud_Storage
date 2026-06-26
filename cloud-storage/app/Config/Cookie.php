@@ -56,7 +56,10 @@ class Cookie extends BaseConfig
      */
     // Required when SameSite=None. If you are NOT using HTTPS, a cookie with
     // SameSite=None; Secure will NOT be stored by the browser.
-    public bool $secure = true;
+    // Dev environment uses HTTP (localhost) so cookies must NOT require Secure.
+    // If you run behind HTTPS in production, set this to true.
+    public bool $secure = false;
+
 
 
     /**
@@ -93,7 +96,10 @@ class Cookie extends BaseConfig
     // For credentialed cross-origin XHR from React dev server (e.g. :5173)
     // SameSite=None requires Secure, so this should only be used when your
     // backend is served over HTTPS or via a proxy that terminates TLS.
-    public string $samesite = 'None';
+    // On HTTP localhost you cannot use SameSite=None (requires Secure).
+    // Switch to Lax so the session cookie works in development.
+    public string $samesite = 'Lax';
+
 
 
     /**

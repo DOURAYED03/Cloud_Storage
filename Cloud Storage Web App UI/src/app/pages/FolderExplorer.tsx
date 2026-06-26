@@ -23,6 +23,7 @@ import { ConfirmDialog } from "../components/shared/ConfirmDialog";
 import { FilePreviewModal } from "../components/shared/FilePreviewModal";
 import { FileGridSkeleton } from "../components/shared/LoadingSkeleton";
 import { useApp } from "../context/AppContext";
+import CompanyLogo from "../assets/company_logo.svg";
 import { useLanguage } from "../context/LanguageContext";
 import {
   getAdminFolders,
@@ -60,6 +61,7 @@ export function FolderExplorer() {
   const [folders, setFolders] = useState<Array<UIFolderItem & { parent_folder_id?: number | null }>>([]);
   const [currentFiles, setCurrentFiles] = useState<UIFileItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [expandedClients, setExpandedClients] = useState<Record<string, boolean>>({});
 
   const loadFolders = async () => {
     if (!currentUser) return;
@@ -171,10 +173,12 @@ export function FolderExplorer() {
   const visibleFolders = folders.filter((f) => {
     const matchesSearch = f.name.toLowerCase().includes(search.toLowerCase());
 
-
     // Root view: only show root folders
     if (!currentFolderId) {
-      return matchesSearch && (f.parent_folder_id === null || f.parent_folder_id === undefined);
+      // Treat null, undefined, 0, '0', or empty string as root
+      const parentId = f.parent_folder_id;
+      const isRoot = parentId == null || parentId === 0 || parentId === 0 || Number(parentId) === 0;
+      return matchesSearch && isRoot;
     }
 
     // Inside folder: only show direct children
@@ -235,9 +239,10 @@ export function FolderExplorer() {
     <AppLayout>
       <div className="max-w-7xl mx-auto space-y-5">
         {/* Toolbar */}
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3 items-center">
           {/* Breadcrumbs */}
           <div className="flex items-center gap-1 flex-1 flex-wrap">
+            <img src={CompanyLogo} alt="Company Logo" className="h-6 w-6 mr-2" />
             <button
               onClick={() => navigateTo(-1)}
               className="flex items-center gap-1 hover:text-primary transition-colors"
@@ -362,56 +367,78 @@ export function FolderExplorer() {
         {loading ? (
           <FileGridSkeleton />
         ) : !currentFolderId ? (
-          // Root view — folders
-          visibleFolders.length === 0 ? (
-            <EmptyState
-              title={t("folders_no_folders")}
-              description={t("folders_no_folders_desc")}
-              icon={<Folder size={28} />}
-            />
-          ) : view === "grid" ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-              {visibleFolders.map((folder) => (
-                <FolderCard
-                  key={folder.id}
-                  folder={folder}
-                  view="grid"
-                  onOpen={navigateToFolder}
-                  onDelete={handleFolderDelete}
-                  onShare={handleFolderShare}
-                  onRename={handleFolderRename}
+          // Root view — grouped by client
+          Object.entries(
+            visibleFolders.reduce<Record<string, typeof visibleFolders[0]>>((acc, folder) => {
+              const client = folder.owner || "Unassigned";
+              if (!acc[client]) acc[client] = [];
+              acc[client].push(folder);
+              return acc;
+            }, {})
+          ).map(([client, folders]) => (
+            <div key={client} className="mb-4">
+              <div
+                className="flex items-center justify-between cursor-pointer py-2 px-4 bg-card border border-border rounded-xl hover:border-primary/30 hover:shadow-md transition-all"
+                onClick={() =>
+                  setExpandedClients(prev => ({
+                    ...prev,
+                    [client]: !prev[client],
+                  }))
+                }
+              >
+                <h3 className="font-medium">{client} ({folders.length})</h3>
+                <ChevronRight
+                  size={16}
+                  className={expandedClients[client] ? "transform rotate-90 transition-transform" : "transition-transform"}
                 />
-              ))}
+              </div>
+              {expandedClients[client] && (
+                view === "grid" ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 mt-2">
+                    {folders.map(folder => (
+                      <FolderCard
+                        key={folder.id}
+                        folder={folder}
+                        view="grid"
+                        onOpen={navigateToFolder}
+                        onDelete={handleFolderDelete}
+                        onShare={handleFolderShare}
+                        onRename={handleFolderRename}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="space-y-2 mt-2">
+                    {folders.map(folder => (
+                      <FolderCard
+                        key={folder.id}
+                        folder={folder}
+                        view="list"
+                        onOpen={navigateToFolder}
+                        onDelete={handleFolderDelete}
+                        onShare={handleFolderShare}
+                      />
+                    ))}
+                  </div>
+                )
+              )}
             </div>
-          ) : (
-            <div className="space-y-2">
-              {visibleFolders.map((folder) => (
-                <FolderCard
-                  key={folder.id}
-                  folder={folder}
-                  view="list"
-                  onOpen={navigateToFolder}
-                  onDelete={handleFolderDelete}
-                  onShare={handleFolderShare}
-                />
-              ))}
-            </div>
-          )
+          ))
         ) : !hasVisibleItems ? (
-            <EmptyState
-              title={`${currentFolder?.name} ${t("folders_is_empty")}`}
-              description={t("folders_empty_desc")}
-              icon={<Upload size={28} />}
-              action={
-                <button
-                  onClick={() => setUploadOpen(true)}
-                  className="px-4 py-2 rounded-xl text-white text-sm"
-                  style={{ background: "var(--cs-blue)" }}
-                >
-                  {t("upload_file")}
-                </button>
-              }
-            />
+          <EmptyState
+            title={`${currentFolder?.name} ${t("folders_is_empty")}`}
+            description={t("folders_empty_desc")}
+            icon={<Upload size={28} />}
+            action={
+              <button
+                onClick={() => setUploadOpen(true)}
+                className="px-4 py-2 rounded-xl text-white text-sm"
+                style={{ background: "var(--cs-blue)" }}
+              >
+                {t("upload_file")}
+              </button>
+            }
+          />
         ) : view === "grid" ? (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
             {visibleFolders.map((folder) => (

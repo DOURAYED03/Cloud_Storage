@@ -22,6 +22,7 @@ const translations: Translations = {
     nav_chat: 'Global Chat',
     nav_admin_users: 'Users',
     nav_admin_folders: 'Folders',
+    nav_admin_folder_templates: 'Folder Templates',
     nav_admin_files: 'All Files',
     nav_admin_permissions: 'Permissions',
     nav_admin_logs: 'Activity Logs',
@@ -175,6 +176,8 @@ const translations: Translations = {
     "page.admin.users.subtitle": "Manage user accounts, roles and status",
     "page.admin.folders.title": "Folder Explorer",
     "page.admin.folders.subtitle": "Navigate and organize directory structure",
+    "page.admin.folder_templates.title": "Folder Templates",
+    "page.admin.folder_templates.subtitle": "Manage default client folder structures",
     "page.admin.files.title": "All Files",
     "page.admin.files.subtitle": "Browse, upload and manage documents",
     "page.admin.permissions.title": "Permissions",
@@ -245,7 +248,7 @@ const translations: Translations = {
 
     // Folder Explorer
     root: 'Root',
-    folder_name_placeholder: 'Folder name...',
+  
     folder_created: 'Folder created',
     error_employee_root_folder: 'Employees cannot create root folders',
     folders_no_folders: 'No folders found',
@@ -328,8 +331,7 @@ const translations: Translations = {
     page_info: 'Page {page} of {totalPages} · {count} events',
     create_new_account: 'Create a new employee or client account',
     full_name: 'Full Name',
-    email: 'Email',
-    password: 'Password',
+  
     password_placeholder: 'Minimum 8 characters',
     employee: 'Employee',
     client: 'Client',
@@ -388,6 +390,7 @@ const translations: Translations = {
     nav_chat: 'Chat global',
     nav_admin_users: 'Utilisateurs',
     nav_admin_folders: 'Dossiers',
+    nav_admin_folder_templates: 'Templates dossiers',
     nav_admin_files: 'Tous les fichiers',
     nav_admin_permissions: 'Permissions',
     nav_admin_logs: 'Journaux d\'activité',
@@ -541,6 +544,8 @@ const translations: Translations = {
     "page.admin.users.subtitle": "Gérer les comptes, rôles et statuts des utilisateurs",
     "page.admin.folders.title": "Explorateur de dossiers",
     "page.admin.folders.subtitle": "Naviguer et organiser l'arborescence des répertoires",
+    "page.admin.folder_templates.title": "Templates dossiers",
+    "page.admin.folder_templates.subtitle": "Gerer les structures de dossiers par defaut des clients",
     "page.admin.files.title": "Tous les fichiers",
     "page.admin.files.subtitle": "Parcourir, importer et gérer les documents",
     "page.admin.permissions.title": "Permissions",
@@ -611,7 +616,6 @@ const translations: Translations = {
 
     // Folder Explorer
     root: 'Racine',
-    folder_name_placeholder: 'Nom du dossier...',
     folder_created: 'Dossier créé',
     error_employee_root_folder: 'Les employés ne peuvent pas créer de dossiers racines',
     folders_no_folders: 'Aucun dossier trouvé',
@@ -694,8 +698,6 @@ const translations: Translations = {
     page_info: 'Page {page} sur {totalPages} · {count} événements',
     create_new_account: "Créer un nouveau compte d'employé ou de client",
     full_name: 'Nom complet',
-    email: 'E-mail',
-    password: 'Mot de passe',
     password_placeholder: 'Minimum 8 caractères',
     employee: 'Employé',
     client: 'Client',
@@ -754,6 +756,7 @@ const translations: Translations = {
     nav_chat: 'الدردشة العامة',
     nav_admin_users: 'المستخدمون',
     nav_admin_folders: 'المجلدات',
+    nav_admin_folder_templates: 'قوالب المجلدات',
     nav_admin_files: 'كل الملفات',
     nav_admin_permissions: 'الصلاحيات',
     nav_admin_logs: 'سجلّ النشاط',
@@ -907,6 +910,8 @@ const translations: Translations = {
     "page.admin.users.subtitle": "إدارة حسابات المستخدمين وأدوارهم وحالاتهم",
     "page.admin.folders.title": "مستكشف المجلدات",
     "page.admin.folders.subtitle": "التنقل وتنظيم هيكل المجلدات",
+    "page.admin.folder_templates.title": "قوالب المجلدات",
+    "page.admin.folder_templates.subtitle": "إدارة هياكل مجلدات العملاء الافتراضية",
     "page.admin.files.title": "كل الملفات",
     "page.admin.files.subtitle": "تصفح ورفع وإدارة المستندات",
     "page.admin.permissions.title": "الصلاحيات",
@@ -977,7 +982,6 @@ const translations: Translations = {
 
     // Folder Explorer
     root: 'الرئيسية',
-    folder_name_placeholder: 'اسم المجلد...',
     folder_created: 'تم إنشاء المجلد',
     error_employee_root_folder: 'لا يمكن للموظفين إنشاء مجلدات رئيسية',
     folders_no_folders: 'لم يتم العثور على مجلدات',
@@ -1060,8 +1064,6 @@ const translations: Translations = {
     page_info: 'صفحة {page} من أصل {totalPages} · {count} أحداث',
     create_new_account: 'إنشاء حساب موظف أو عميل جديد',
     full_name: 'الاسم الكامل',
-    email: 'البريد الإلكتروني',
-    password: 'كلمة المرور',
     password_placeholder: 'الحد الأدنى 8 أحرف',
     employee: 'موظف',
     client: 'عميل',

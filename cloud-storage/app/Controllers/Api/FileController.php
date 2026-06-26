@@ -75,7 +75,17 @@ class FileController extends BaseApiController
         $permissionModel = new PermissionModel();
         $perm = $permissionModel->getPermission($userId, $folderId);
 
-        if (! $perm || ! $perm->can_upload) {
+        // Normalize permission object/array and check upload capability
+        $canUpload = false;
+        if ($perm) {
+            if (is_array($perm)) {
+                $canUpload = ! empty($perm['can_upload']);
+            } elseif (is_object($perm)) {
+                $canUpload = ! empty($perm->can_upload);
+            }
+        }
+
+        if (! $perm || ! $canUpload) {
             return $this->respondError('Upload not permitted', 403);
         }
 
@@ -228,23 +238,18 @@ class FileController extends BaseApiController
             return $this->respondError('File not found', 404);
         }
 
-        // Strict tenant ownership check at folder level
+        // Load folder for permission/validation.
         $folderModel = new FolderModel();
         $folder = $folderModel->find((int) $file->folder_id);
         if (! $folder) {
             return $this->respondError('Forbidden', 403);
         }
 
-        $folderOwnerId = (int) ($folder->created_by ?? 0);
-        $adminId = (int) session('admin_id');
-
-        if ($folderOwnerId !== $adminId) {
-            return $this->respondError('Forbidden', 403);
-        }
-
-
         $isPreview = $this->request->getGet('preview') === '1';
 
+        // IMPORTANT:
+        // For employee/client, authorization must be handled by permissions only.
+        // Never enforce `folders.created_by === session('admin_id')` for these roles.
         if (in_array($userRole, ['employee', 'client'], true)) {
             $permissionModel = new PermissionModel();
             $perm = $permissionModel->getPermission($userId, $file->folder_id);
@@ -252,18 +257,38 @@ class FileController extends BaseApiController
                 return $this->respondError('Access denied', 403);
             }
 
+            // Normalize permission object/array
+            $canView = false;
+            $canDownload = false;
+            if (is_array($perm)) {
+                $canView = ! empty($perm['can_view']);
+                $canDownload = ! empty($perm['can_download']);
+            } elseif (is_object($perm)) {
+                $canView = ! empty($perm->can_view);
+                $canDownload = ! empty($perm->can_download);
+            }
+
             if ($isPreview) {
-                if (! $perm->can_view && ! $perm->can_download) {
+                if (! $canView && ! $canDownload) {
                     return $this->respondError('View/Download not permitted', 403);
                 }
             } else {
-                if (! $perm->can_download) {
+                if (! $canDownload) {
                     return $this->respondError('Download not permitted', 403);
                 }
+            }
+        } else {
+            // Admin-only tenant ownership check.
+            $folderOwnerId = (int) ($folder->created_by ?? 0);
+            $adminId = (int) session('admin_id');
+            if ($folderOwnerId !== $adminId) {
+                return $this->respondError('Forbidden', 403);
             }
         }
 
         $serverPath = ROOTPATH . 'storage/uploads/' . $file->folder_id . '/' . $file->stored_name;
+
+
 
         if (! file_exists($serverPath)) {
             return $this->respondError('File not found on disk', 404);

@@ -122,6 +122,11 @@ $routes->group('admin', ['filter' => ['auth', 'role:admin']], static function ($
 // JSON Client Provisioning (React-compatible)
 $routes->group('api/admin', ['filter' => ['auth', 'role:admin']], static function ($routes) {
     $routes->get('company-types', 'Api\\Admin\\CompanyTypeController::index');
+    $routes->post('company-types', 'Api\\Admin\\CompanyTypeController::store');
+    $routes->get('company-types/(:num)/folder-templates', 'Api\\Admin\\CompanyTypeController::folderTemplates/$1');
+    $routes->post('company-types/(:num)/folder-templates', 'Api\\Admin\\CompanyTypeController::storeFolderTemplate/$1');
+    $routes->put('folder-templates/(:num)', 'Api\\Admin\\CompanyTypeController::updateFolderTemplate/$1');
+    $routes->delete('folder-templates/(:num)', 'Api\\Admin\\CompanyTypeController::deleteFolderTemplate/$1');
     $routes->post('clients/provision', 'Api\\Admin\\ClientProvisioningController::provision');
 });
 
@@ -138,9 +143,17 @@ $routes->group('employee', ['filter' => ['auth', 'role:employee,admin']], static
 });
 
 // ── Client routes ────────────────────────────────────────────
-$routes->group('client', ['filter' => ['auth', 'role:client']], function ($routes) {
-    $routes->get('portal',           'Client\PortalController::index');
-    $routes->get('folder/(:num)',    'Client\PortalController::folder/$1');
-    $routes->get('download/(:num)',  'Client\PortalController::download/$1');
-    $routes->post('upload/(:num)',   'Client\PortalController::upload/$1');
+// ── Client routes ────────────────────────────────────────────
+$routes->group('api/client', ['filter'=>['auth', 'role:client']], static function ($routes) {
+    // Client folder files endpoint
+    $routes->get('folders/(:num)/files', 'Api\\ClientController::files/$1', ['filter'=>['auth', 'role:client']]);
+    // API endpoints for the React UI
+    $routes->get('folders',               'Api\ClientController::index');
+    $routes->get('folders/(:num)/files', 'Api\ClientController::files/$1');
+
+    // (Optional) keep the legacy UI routes – comment them out if not needed
+    // $routes->get('folder/(:num)',    'Client\\PortalController::folder/$1');
+    // $routes->get('download/(:num)',  'Client\\PortalController::download/$1');
+    // $routes->post('upload/(:num)',   'Client\\PortalController::upload/$1');
 });
+

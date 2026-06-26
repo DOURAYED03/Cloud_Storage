@@ -186,6 +186,7 @@ export function EmployeeDashboard() {
                 canDownload={file.canDownload}
                 onDownload={async (f) => {
                   try {
+                    // Use the API download endpoint (employee permissions are verified server-side)
                     await downloadFile(Number(f.id), f.name);
                   } catch (err: any) {
                     toast.error(err.message || "Download failed");

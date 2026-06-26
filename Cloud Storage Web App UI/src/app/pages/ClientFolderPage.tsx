@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from "react";
 import { AppLayout } from "../components/layout/AppLayout";
 import { FileCard, type FileItem as UIFileItem } from "../components/shared/FileCard";
@@ -11,6 +12,10 @@ import { useLanguage } from "../context/LanguageContext";
 import {
   getClientFolders,
   getClientFolderFiles,
+  getEmployeeFolders,
+  getEmployeeFolderFiles,
+  getAdminFolders,
+  getAdminFolderFiles,
   downloadFile,
 } from "../services/api";
 import { fileKind, formatBytes, mapApiFile } from "../utils/apiData";
@@ -32,46 +37,42 @@ export const ClientFolderPage = () => {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [previewFile, setPreviewFile] = useState<UIFileItem | null>(null);
 
-  const [folders, setFolders] = useState<Array<UIFolderItem & { parent_folder_id?: number | null }>>([]);
+  const [folders, setFolders] = useState<Array<UIFolderItem & { parent_folder_id?: number | null; can_upload?: boolean }>>([]);
   const [currentFiles, setCurrentFiles] = useState<UIFileItem[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const loadFolders = async () => {
-    if (!currentUser) return;
-    setLoading(true);
-    try {
-      const data = await getClientFolders();
-      
-      const foldersWithCounts = await Promise.all(
-        data.map(async (f: any) => {
-          let files: any[] = [];
-          try {
-            files = await getClientFolderFiles(Number(f.id));
-          } catch {
-            files = [];
-          }
+const loadFolders = async () => {
+  if (!currentUser) return;
+  setLoading(true);
+  try {
+    let data: any[] = [];
+    if (currentUser.role === "client") data = await getClientFolders();
+    else if (currentUser.role === "employee") data = await getEmployeeFolders();
+    else data = await getAdminFolders();
+    // UI FolderCard only needs FolderItem fields. For can_upload gating we read `f.can_upload`.
+    // Cast safely since the extra field isn't part of FolderItem's type.
+    const mapped = data.map((f: any) => ({
+      id: String(f.id),
+      name: f.name,
+      parent_folder_id: f.parent_folder_id ?? null,
+      // keep for can_upload checks
+      can_upload: f.can_upload ?? false,
+      // minimal placeholders for FolderItem typing
+      fileCount: 0,
+      size: "0 B",
+      owner: "",
+      updatedAt: "",
+    })) as any;
 
-          const totalBytes = files.reduce((total, file) => total + (Number(file.size) || 0), 0);
+    setFolders(mapped);
+  } catch (err: any) {
+    toast.error(err.message || "Failed to load folders");
+  } finally {
+    setLoading(false);
+  }
+};
 
-          return {
-            id: String(f.id),
-            name: f.name,
-            parent_folder_id: f.parent_folder_id ?? null,
-            fileCount: files.length,
-            size: formatBytes(totalBytes),
-            owner: f.owner_name || (f.owner_id ? `User #${f.owner_id}` : "-"),
-            updatedAt: f.created_at || "Recent",
-          };
-        }),
-      );
 
-      setFolders(foldersWithCounts);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to load folders");
-    } finally {
-      setLoading(false);
-    }
-  };
 
   useEffect(() => {
     loadFolders();
@@ -86,9 +87,19 @@ export const ClientFolderPage = () => {
     const loadFiles = async () => {
       setLoading(true);
       try {
-        const data = await getClientFolderFiles(Number(currentFolderId));
-
-        setCurrentFiles(data.map(mapApiFile));
+        // Try client endpoint first
+        try {
+          const data = await getClientFolderFiles(Number(currentFolderId));
+          setCurrentFiles(data.map(mapApiFile));
+        } catch (clientErr: any) {
+          // Fallback to employee endpoint on 403
+          if (clientErr.response?.status === 403) {
+            const data = await getEmployeeFolderFiles(Number(currentFolderId));
+            setCurrentFiles(data.map(mapApiFile));
+          } else {
+            throw clientErr;
+          }
+        }
       } catch (err: any) {
         toast.error(err.message || "Failed to load files");
       } finally {
@@ -118,13 +129,10 @@ export const ClientFolderPage = () => {
   };
 
   const visibleFolders = folders.filter((f) => {
-    // Root view: only show root folders (or folders that the client was explicitly given access to, assuming they might act as root for them if parent isn't accessible)
-    // Actually, employeeIndex returns all folders they have access to. 
-    // We should show them if they don't have a parent, or if their parent isn't in the accessible list
-    if (!currentFolderId) {
-      const parentIsAccessible = folders.some(parent => parent.id === String(f.parent_folder_id));
-      return !f.parent_folder_id || !parentIsAccessible;
-    }
+    // Root view: show only top-level folders (no parent)
+      if (!currentFolderId) {
+        return !f.parent_folder_id || f.parent_folder_id === 0;
+      }
     // Inside folder: only show direct children
     return f.parent_folder_id === Number(currentFolderId);
   });
@@ -144,7 +152,7 @@ export const ClientFolderPage = () => {
             </p>
           </div>
           
-          {currentFolderId && (
+          {currentFolderId && currentFolder?.can_upload ? (
             <button
               onClick={() => setUploadOpen(true)}
               className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-white hover:opacity-90 transition-opacity"
@@ -152,7 +160,7 @@ export const ClientFolderPage = () => {
             >
               <Upload size={16} /> {t("upload_file")}
             </button>
-          )}
+          ) : null}
         </div>
 
         {/* Breadcrumbs */}
@@ -238,10 +246,11 @@ export const ClientFolderPage = () => {
                 key={file.id}
                 file={file}
                 view="grid"
+                canDownload={file.canDownload ?? false}
                 onDownload={async (f) => {
                   try {
                     await downloadFile(parseInt(f.id.replace(/\D/g, "")) || 1, f.name);
-                  } catch (e) {
+                  } catch {
                     toast.error("Download failed");
                   }
                 }}

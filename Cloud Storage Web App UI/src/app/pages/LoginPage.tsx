@@ -287,7 +287,9 @@ export function LoginPage() {
     try {
       await login(email, password);
       const user = await getMe();
-      setCurrentUser({ id: user.user_id, name: user.user_name, role: user.user_role });
+      const loggedInUser = { id: user.user_id, name: user.user_name, role: user.user_role };
+      setCurrentUser(loggedInUser);
+      localStorage.setItem('currentUser', JSON.stringify(loggedInUser));
       const target = user.user_role === "admin"
         ? "/admin/dashboard"
         : user.user_role === "employee"

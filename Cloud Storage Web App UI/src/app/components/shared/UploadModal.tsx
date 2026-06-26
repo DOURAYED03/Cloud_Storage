@@ -3,7 +3,7 @@ import { X, Upload, File, CheckCircle2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { useApp } from "../../context/AppContext";
 import { useLanguage } from "../../context/LanguageContext";
-import { adminUpload, employeeUpload } from "../../services/api";
+import { adminUpload, employeeUpload, clientUpload } from "../../services/api";
 
 interface UploadModalProps {
   open: boolean;
@@ -69,11 +69,13 @@ export function UploadModal({ open, onClose, folder, folderId, onSuccess }: Uplo
       
       try {
         const targetFolderId = folderId || 1; // Default to 1 if not provided
-        if (currentUser.role === 'admin') {
-          await adminUpload(targetFolderId, file);
-        } else if (currentUser.role === 'employee' || currentUser.role === 'client') {
-          await employeeUpload(targetFolderId, file);
-        }
+          if (currentUser.role === 'admin') {
+            await adminUpload(targetFolderId, file);
+          } else if (currentUser.role === 'employee') {
+            await employeeUpload(targetFolderId, file);
+          } else if (currentUser.role === 'client') {
+            await clientUpload(targetFolderId, file);
+          }
         setFiles(prev => prev.map(f => f.id === uiFile.id ? { ...f, status: "done", progress: 100 } : f));
       } catch (err: any) {
         allSuccess = false;

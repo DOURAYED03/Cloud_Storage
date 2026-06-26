@@ -53,7 +53,7 @@ const handleResponse = <T>(response: AxiosResponse<ApiResponse<T>>): T => {
   return response.data.data as T;
 }
 
-const unwrapApiResponse = <T>(response: AxiosResponse<ApiResponse<T> | T>): T => {
+export const unwrapApiResponse = <T>(response: AxiosResponse<ApiResponse<T> | T>): T => {
   const payload = response.data as ApiResponse<T> | T;
 
   if (payload && typeof payload === 'object' && 'status' in payload) {
@@ -110,15 +110,16 @@ export const getAdminFolderFiles = async (folderId: number): Promise<FileItem[]>
 };
 
 // Employee folders
+export const getEmployeeFolderFiles = async (folderId: number): Promise<FileItem[]> => {
+  const response = await api.get<ApiResponse<FileItem[]>>(`/employee/folders/${folderId}/files`);
+  return handleResponse(response);
+};
 export const getEmployeeFolders = async (): Promise<Folder[]> => {
   const response = await api.get<ApiResponse<Folder[]>>('/employee/folders');
   return handleResponse(response);
 };
 
-export const getEmployeeFolderFiles = async (folderId: number): Promise<FileItem[]> => {
-  const response = await api.get<ApiResponse<FileItem[]>>(`/employee/folders/${folderId}/files`);
-  return handleResponse(response);
-};
+
 
 export const apiCreateEmployeeFolder = async (name: string, parentFolderId: number): Promise<Folder> => {
   const response = await api.post<ApiResponse<Folder>>('/employee/folders', {
@@ -131,8 +132,16 @@ export const apiCreateEmployeeFolder = async (name: string, parentFolderId: numb
 
 
 // Client folders (permission-based, same as employee)
-export const getClientFolders = getEmployeeFolders;
-export const getClientFolderFiles = getEmployeeFolderFiles;
+// Client‑only helpers (real API endpoints)
+export const getClientFolders = async (): Promise<Folder[]> => {
+  const response = await api.get<ApiResponse<Folder[]>>('/client/folders');
+  return handleResponse(response);
+};
+
+export const getClientFolderFiles = async (folderId: number): Promise<FileItem[]> => {
+  const response = await api.get<ApiResponse<FileItem[]>>(`/client/folders/${folderId}/files`);
+  return handleResponse(response);
+};
 
 // Files
 export const adminUpload = async (folderId: number, file: File): Promise<FileItem> => {
@@ -254,7 +263,7 @@ export const createAdminUser = async (payload: CreateAdminUserPayload): Promise<
 
   if (response.data.status === 'error') {
     const errors = response.data.data && typeof response.data.data === 'object'
-      ? Object.values(response.data.data as Record<string, string>)
+      ? Object.values(response.data.data as unknown as Record<string, string>)
       : [];
     throw new Error(errors[0] || response.data.message || 'Validation failed');
   }
@@ -346,6 +355,60 @@ export interface UpdateAdminUserPayload {
   password?: string;
 }
 
+export interface CompanyType {
+  id: number;
+  name: string;
+}
+
+export interface FolderTemplate {
+  id: number;
+  company_type_id: number;
+  name: string;
+  parent_id: number | null;
+  created_by?: number | null;
+}
+
+export interface FolderTemplatePayload {
+  name: string;
+  parent_id: number | null;
+}
+
+export const getCompanyTypesForAdmin = async (): Promise<CompanyType[]> => {
+  const response = await api.get<ApiResponse<CompanyType[]>>('/admin/company-types');
+  const payload = unwrapApiResponse<CompanyType[]>(response as AxiosResponse<any>);
+  return Array.isArray(payload) ? payload : [];
+};
+
+export const getCompanyTypeFolderTemplates = async (companyTypeId: number): Promise<FolderTemplate[]> => {
+  const response = await api.get<ApiResponse<FolderTemplate[]>>(`/admin/company-types/${companyTypeId}/folder-templates`);
+  const payload = unwrapApiResponse<FolderTemplate[]>(response as AxiosResponse<any>);
+  return Array.isArray(payload) ? payload : [];
+};
+
+export const createFolderTemplate = async (
+  companyTypeId: number,
+  payload: FolderTemplatePayload,
+): Promise<FolderTemplate> => {
+  const response = await api.post<ApiResponse<FolderTemplate>>(
+    `/admin/company-types/${companyTypeId}/folder-templates`,
+    payload,
+  );
+  return unwrapApiResponse<FolderTemplate>(response as AxiosResponse<any>);
+};
+
+export const updateFolderTemplate = async (
+  templateId: number,
+  payload: FolderTemplatePayload,
+): Promise<FolderTemplate> => {
+  const response = await api.put<ApiResponse<FolderTemplate>>(`/admin/folder-templates/${templateId}`, payload);
+  return unwrapApiResponse<FolderTemplate>(response as AxiosResponse<any>);
+};
+
+export const deleteFolderTemplate = async (templateId: number): Promise<void> => {
+  const response = await api.delete<ApiResponse<void>>(`/admin/folder-templates/${templateId}`);
+  unwrapApiResponse<void>(response as AxiosResponse<any>);
+};
+
 
 export const updateAdminUser = async (
   id: number,
@@ -384,9 +447,9 @@ export const getFilesByFolderIds = async (folderIds: number[]): Promise<FileItem
 };
 
 export const getVisibleFiles = async (role: AuthUser['user_role'] | 'admin' | 'employee' | 'client'): Promise<FileItem[]> => {
-  const isPermissionBased = role === 'employee' || role === 'client';
-  const folderLoader = isPermissionBased ? getEmployeeFolders : getAdminFolders;
-  const fileLoader = isPermissionBased ? getEmployeeFolderFiles : getAdminFolderFiles;
+  // Choose appropriate loaders based on role
+  const folderLoader = role === 'client' ? getClientFolders : role === 'employee' ? getEmployeeFolders : getAdminFolders;
+  const fileLoader = role === 'client' ? getClientFolderFiles : role === 'employee' ? getEmployeeFolderFiles : getAdminFolderFiles;
   const folders = await folderLoader();
 
   // Map folder IDs to owner names for later enrichment

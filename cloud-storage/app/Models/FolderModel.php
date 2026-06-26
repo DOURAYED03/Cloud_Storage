@@ -22,9 +22,10 @@ class FolderModel extends TenantModel
         'owner_id',
     ];
 
-    // ─────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────
     //  Query helpers
     // ─────────────────────────────────────────────────────────
+
 
     /**
      * Get the direct children of a given folder.
@@ -99,12 +100,14 @@ while ($current && $depth < 50) {
      */
     public function getFoldersWithCounts(?array $folderIds = null): array
     {
-        $builder = $this->builder();
+$builder = $this->builder();
+        // Keep tenant scoping for non-admin dashboards and avoid ambiguity with qualified columns.
         $this->applyTenantFilter($builder, true);
 
         $builder->select('folders.*, COUNT(files.id) AS file_count, COALESCE(SUM(files.size), 0) AS total_size')
                 ->join('files', 'files.folder_id = folders.id', 'left')
                 ->groupBy('folders.id');
+
 
         if (! empty($folderIds)) {
             $builder->whereIn('folders.id', $folderIds);

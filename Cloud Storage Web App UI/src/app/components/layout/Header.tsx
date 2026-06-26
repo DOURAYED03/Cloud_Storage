@@ -21,6 +21,7 @@ const PAGE_TITLES: Record<string, { titleKey: string; subtitleKey?: string }> = 
   "/admin/dashboard": { titleKey: "page.admin.dashboard.title", subtitleKey: "page.admin.dashboard.subtitle" },
   "/admin/users": { titleKey: "page.admin.users.title", subtitleKey: "page.admin.users.subtitle" },
   "/admin/folders": { titleKey: "page.admin.folders.title", subtitleKey: "page.admin.folders.subtitle" },
+  "/admin/folder-templates": { titleKey: "page.admin.folder_templates.title", subtitleKey: "page.admin.folder_templates.subtitle" },
   "/admin/files": { titleKey: "page.admin.files.title", subtitleKey: "page.admin.files.subtitle" },
   "/admin/permissions": { titleKey: "page.admin.permissions.title", subtitleKey: "page.admin.permissions.subtitle" },
   "/admin/logs": { titleKey: "page.admin.logs.title", subtitleKey: "page.admin.logs.subtitle" },

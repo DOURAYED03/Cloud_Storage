@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Save, Shield, Folder, Search } from "lucide-react";
+import { Save, Shield, Folder, Search, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { AppLayout } from "../components/layout/AppLayout";
 import { type Role } from "../context/AppContext";
 import { useLanguage } from "../context/LanguageContext";
+import CompanyLogo from "../assets/company_logo.svg";
 import {
   getAdminFolders,
   getAdminUsers,
@@ -49,13 +50,14 @@ function Toggle({ checked, onChange }: { checked: boolean; onChange: () => void 
 
 export function PermissionManagement() {
   const { t } = useLanguage();
-  const [folders, setFolders] = useState<Array<{ id: string; name: string; displayName: string }>>([]);
+  const [folders, setFolders] = useState<Array<{ id: string; name: string; displayName: string; owner: string }>>([]);
   const [users, setUsers] = useState<PermissionUser[]>([]);
   const [selectedFolder, setSelectedFolder] = useState<{ id: string; name: string; displayName: string } | null>(null);
   const [perms, setPerms] = useState<PermsMap>({});
   const [search, setSearch] = useState("");
   const [loadingPerms, setLoadingPerms] = useState(false);
   const [saving, setSaving] = useState(false);
+const [expandedClients, setExpandedClients] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     const loadData = async () => {
@@ -68,6 +70,7 @@ export function PermissionManagement() {
             folder.owner_role === "client" && folder.owner_name
               ? `${folder.name} - ${folder.owner_name}`
               : folder.name,
+          owner: folder.owner_name || "Unassigned",
         }));
         setFolders(mappedFolders);
         setSelectedFolder((current) => current ?? mappedFolders[0] ?? null);
@@ -193,6 +196,10 @@ export function PermissionManagement() {
 
   return (
     <AppLayout>
+        <div className="flex items-center gap-3 p-4 bg-card border-b border-border" style={{ background: "rgba(22,119,255,0.05)" }}>
+          <img src={CompanyLogo} alt="Company Logo" className="h-6 w-6 mr-2" />
+          <span className="text-lg font-medium" style={{ color: "var(--cs-blue)" }}>{t("permissions")}</span>
+        </div>
       <div className="max-w-6xl mx-auto space-y-5">
         {/* Info banner */}
         <div
@@ -217,21 +224,49 @@ export function PermissionManagement() {
               </p>
             </div>
             <div className="py-2">
-              {folders.map((folder) => (
-                <button
-                  key={folder.id}
-                  onClick={() => setSelectedFolder(folder)}
-                  className="w-full flex items-center gap-2.5 px-4 py-2.5 text-left transition-colors"
-                  style={{
-                    fontSize: "13px",
-                    fontWeight: selectedFolder?.id === folder.id ? 600 : 400,
-                    background: selectedFolder?.id === folder.id ? "var(--cs-blue-light)" : "transparent",
-                    color: selectedFolder?.id === folder.id ? "var(--cs-blue)" : "var(--foreground)",
-                  }}
-                >
-                  <Folder size={15} style={{ color: selectedFolder?.id === folder.id ? "var(--cs-blue)" : "var(--muted-foreground)" }} />
-                  <span className="truncate">{folder.displayName}</span>
-                </button>
+              {Object.entries(
+                folders.reduce<Record<string, Array<{ id: string; name: string; displayName: string; owner: string }>>>((acc, folder) => {
+                  const client = folder.owner || "Unassigned";
+                  if (!acc[client]) acc[client] = [];
+                  acc[client].push(folder);
+                  return acc;
+                }, {})
+              ).map(([client, clientFolders]) => (
+                <div key={client} className="mb-4">
+                  <div
+                    className="flex items-center justify-between cursor-pointer py-2 px-4 bg-card border border-border rounded-xl hover:border-primary/30 hover:shadow-md transition-all"
+                    onClick={() =>
+                      setExpandedClients(prev => ({
+                        ...prev,
+                        [client]: !prev[client],
+                      }))
+                    }
+                  >
+                    <h3 className="font-medium">{client} ({clientFolders.length})</h3>
+                    <ChevronRight
+                      size={16}
+                      className={expandedClients[client] ? "transform rotate-90 transition-transform" : "transition-transform"}
+                    />
+                  </div>
+                  {expandedClients[client] &&
+                    clientFolders.map(folder => (
+                      <button
+                        key={folder.id}
+                        onClick={() => setSelectedFolder(folder)}
+                        className="w-full flex items-center gap-2.5 px-4 py-2.5 text-left transition-colors"
+                        style={{
+                          fontSize: "13px",
+                          fontWeight: selectedFolder?.id === folder.id ? 600 : 400,
+                          background: selectedFolder?.id === folder.id ? "var(--cs-blue-light)" : "transparent",
+                          color: selectedFolder?.id === folder.id ? "var(--cs-blue)" : "var(--foreground)",
+                        }}
+                      >
+                        <Folder size={15} style={{ color: selectedFolder?.id === folder.id ? "var(--cs-blue)" : "var(--muted-foreground)" }} />
+                        <span className="truncate">{folder.displayName}</span>
+                      </button>
+                    ))
+                  }
+                </div>
               ))}
             </div>
           </div>

@@ -107,7 +107,7 @@ export function AdminDashboard() {
         {/* Welcome + Security score */}
         <div className="grid grid-cols-1 gap-4">
           <div
-             className="rounded-2xl p-6 flex items-center justify-between relative overflow-hidden"
+            className="rounded-2xl p-6 flex items-center justify-between relative overflow-hidden"
             style={{ background: "linear-gradient(135deg, var(--cs-blue) 0%, #0050b3 100%)" }}
           >
             <div className="absolute inset-0 opacity-5">
@@ -303,12 +303,12 @@ export function AdminDashboard() {
             <div className="flex items-center justify-between px-5 py-4 border-b border-border">
               <p style={{ fontSize: "14px", fontWeight: 600 }}>{t("admin_recent_uploads")}</p>
               <button
-  onClick={() => navigate("/admin/files")}
-  style={{ fontSize: "12px", color: "var(--cs-blue)" }}
-  className="hover:underline"
->
-  {t("admin_view_all")}
-</button>
+                onClick={() => navigate("/admin/files")}
+                style={{ fontSize: "12px", color: "var(--cs-blue)" }}
+                className="hover:underline"
+              >
+                {t("admin_view_all")}
+              </button>
             </div>
             <div className="divide-y divide-border">
               {recentUploads.map((f) => (
@@ -336,12 +336,12 @@ export function AdminDashboard() {
             <div className="flex items-center justify-between px-5 py-4 border-b border-border">
               <p style={{ fontSize: "14px", fontWeight: 600 }}>{t("admin_recent_activity")}</p>
               <button
-  onClick={() => navigate("/admin/logs")}
-  style={{ fontSize: "12px", color: "var(--cs-blue)" }}
-  className="hover:underline"
->
-  {t("admin_view_all")}
-</button>
+                onClick={() => navigate("/admin/logs")}
+                style={{ fontSize: "12px", color: "var(--cs-blue)" }}
+                className="hover:underline"
+              >
+                {t("admin_view_all")}
+              </button>
             </div>
             <div className="divide-y divide-border">
               {recentActivities.map((a, i) => {

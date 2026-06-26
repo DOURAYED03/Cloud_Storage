@@ -16,22 +16,38 @@ abstract class TenantModel extends BaseModel
     protected function applyTenantFilter($builder, bool $allowGlobal = true)
     {
         $adminId = $this->currentAdminId();
-        // When an admin is present, allow records owned by that admin
-        // OR global records (created_by IS NULL) for read operations.
+        $userRole = session('user_role');
+        $userId   = session('user_id');
+
+        $table = $this->table ?? null;
+        if (! $table) {
+            $table = 'folders';
+        }
+
+        // For non-admin API users (client/employee), tenant isolation must be enforced
+        // via permissions tables (PermissionModel), not via created_by.
+        // created_by is tenant/admin ownership metadata.
+        if ($userRole !== 'admin' && $userId) {
+            // Do not apply created_by scoping here.
+            return;
+        }
+
+
         if ($adminId) {
             if ($allowGlobal) {
+                // Read: allow rows owned by admin OR global rows.
                 $builder->groupStart()
-                        ->where('created_by', $adminId)
-                        ->orWhere('created_by', null)
-                        ->groupEnd();
+                    ->where($table . '.created_by', $adminId)
+                    ->orWhere($table . '.created_by', null)
+                    ->groupEnd();
             } else {
-                // Restrict writes/updates/deletes to admin-owned only
-                $builder->where('created_by', $adminId);
+                // Write/Update/Delete: restrict to admin-owned only.
+                $builder->where($table . '.created_by', $adminId);
             }
         } else {
-            // No admin in session: only return global records when allowed
+            // No admin in session: only allow global rows when allowed.
             if ($allowGlobal) {
-                $builder->where('created_by', null);
+                $builder->where($table . '.created_by', null);
             }
         }
     }
@@ -40,6 +56,7 @@ abstract class TenantModel extends BaseModel
     {
         $builder = $this->builder();
         $this->applyTenantFilter($builder, true);
+
         return $builder->where($this->primaryKey, $id)->get()->getRow();
     }
 

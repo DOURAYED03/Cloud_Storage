@@ -21,7 +21,9 @@ const ClientPortal = React.lazy(() => import("./pages/ClientPortal").then((m) =>
 const ClientFolderPage = React.lazy(() => import("./pages/ClientFolderPage").then((m) => ({ default: m.ClientFolderPage })));
 const ChatPage = React.lazy(() => import("./pages/ChatPage").then((m) => ({ default: m.ChatPage })));
 const CreateClient = React.lazy(() => import("./pages/CreateClient").then((m) => ({ default: m.CreateClient })));
+const FolderTemplateManagement = React.lazy(() => import("./pages/FolderTemplateManagement").then((m) => ({ default: m.FolderTemplateManagement })));
 import { createBrowserRouter, Navigate, RouterProvider, useLocation, useNavigate } from "react-router-dom";
+// Component to handle login redirection after router is ready
 // Component to handle login redirection after router is ready
 function LocationRedirect() {
   const { currentPage, currentUser } = useApp();
@@ -35,7 +37,7 @@ function LocationRedirect() {
             ? '/admin/dashboard'
             : currentUser.role === 'employee'
             ? '/employee/dashboard'
-            : '/client/portal');
+            : '/client/folder'); // redirect clients to folder page
       navigate(target);
     }
   }, [currentUser, currentPage, location.pathname, navigate]);
@@ -152,6 +154,16 @@ function AppRoutes() {
             </RequireAuth>
           ),
         },
+        {
+          path: "/admin/folder-templates",
+          element: (
+            <RequireAuth>
+              <RequireRole roles={["admin"]}>
+                <FolderTemplateManagement />
+              </RequireRole>
+            </RequireAuth>
+          ),
+        },
 
         {
           path: "/admin/permissions",
@@ -183,16 +195,16 @@ function AppRoutes() {
             </RequireAuth>
           ),
         },
-        {
-          path: "/client/folder",
-          element: (
-            <RequireAuth>
-              <RequireRole roles={["client"]}>
-                <ClientFolderPage />
-              </RequireRole>
-            </RequireAuth>
-          ),
-        },
+          {
+            path: "/client/folder",
+            element: (
+              <RequireAuth>
+                <RequireRole roles={["client"]}>
+                  <ClientFolderPage />
+                </RequireRole>
+              </RequireAuth>
+            ),
+          },
         {
           path: "/chat",
           element: (

@@ -28,7 +28,10 @@ const AppContext = createContext<AppContextType | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [currentUser, setCurrentUser] = useState<User | null>(() => {
+    const saved = localStorage.getItem('currentUser');
+    return saved ? JSON.parse(saved) : null;
+  });
   const [isLoading, setIsLoading] = useState(true);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -49,14 +52,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         const authUser = await getMe();
         if (!mounted) return;
-        setCurrentUser({
+        const user = {
           id: authUser.user_id,
           name: authUser.user_name,
           role: authUser.user_role,
-        });
+        };
+        setCurrentUser(user);
+        localStorage.setItem('currentUser', JSON.stringify(user));
       } catch {
         if (mounted) {
           setCurrentUser(null);
+        localStorage.removeItem('currentUser');
         }
       } finally {
         if (mounted) {
@@ -81,20 +87,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       console.error("Logout failed:", e);
     } finally {
       setCurrentUser(null);
+      localStorage.removeItem('currentUser');
     }
   };
 
-    if (isLoading) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-gray-50 dark:bg-gray-900">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-indigo-600 border-t-transparent"></div>
-      </div>
-    );
-  }
-
-
+  // IMPORTANT: Never return early before all hooks (rules of hooks).
+  // Instead, always render the provider tree, and only gate children.
   const contextValue = useMemo(
-    () => ({
+    () => ({ 
       currentUser,
       setCurrentUser,
       isLoading,

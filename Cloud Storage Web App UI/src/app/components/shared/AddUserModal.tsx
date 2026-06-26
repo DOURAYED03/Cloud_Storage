@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { UserPlus, X } from "lucide-react";
+import { UserPlus, X, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { type Role } from "../../context/AppContext";
 import { useLanguage } from "../../context/LanguageContext";
 import { createAdminUser } from "../../services/api";
 import { getCompanyTypes, provisionClient } from "../../services/clientProvisioningApi";
 import type { CompanyType } from "../../types/clientProvisioning";
+import CreateCompanyTypeModal from "../CreateCompanyTypeModal";
 
 interface AddUserModalProps {
   open: boolean;
@@ -25,31 +26,25 @@ export function AddUserModal({ open, onClose, onSuccess }: AddUserModalProps) {
   const [companyTypes, setCompanyTypes] = useState<CompanyType[]>([]);
   const [loadingCompanyTypes, setLoadingCompanyTypes] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [showCreateTemplateModal, setShowCreateTemplateModal] = useState(false);
+
+  const loadCompanyTypes = () => {
+    if (!open || role !== "client") return;
+    setLoadingCompanyTypes(true);
+    getCompanyTypes()
+      .then((types) => setCompanyTypes(types))
+      .catch((err: any) => {
+        toast.error(err.message || "Failed to load company types");
+        setCompanyTypes([]);
+      })
+      .finally(() => setLoadingCompanyTypes(false));
+  };
 
   useEffect(() => {
     if (!open || role !== "client" || companyTypes.length > 0) return;
-
-    let mounted = true;
-    setLoadingCompanyTypes(true);
-
-    getCompanyTypes()
-      .then((types) => {
-        if (mounted) setCompanyTypes(types);
-      })
-      .catch((err: any) => {
-        if (mounted) {
-          setCompanyTypes([]);
-          toast.error(err.message || "Failed to load company types");
-        }
-      })
-      .finally(() => {
-        if (mounted) setLoadingCompanyTypes(false);
-      });
-
-    return () => {
-      mounted = false;
-    };
-  }, [open, role, companyTypes.length]);
+    loadCompanyTypes();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, role]);
 
   if (!open) return null;
 
@@ -65,6 +60,10 @@ export function AddUserModal({ open, onClose, onSuccess }: AddUserModalProps) {
   const handleClose = () => {
     reset();
     onClose();
+  };
+
+  const handleTemplateCreated = () => {
+    loadCompanyTypes();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -138,6 +137,7 @@ export function AddUserModal({ open, onClose, onSuccess }: AddUserModalProps) {
               autoFocus
             />
           </div>
+
           <div>
             <label className="block mb-1.5" style={{ fontSize: "12.5px", fontWeight: 500 }}>{t("email")}</label>
             <input
@@ -149,6 +149,7 @@ export function AddUserModal({ open, onClose, onSuccess }: AddUserModalProps) {
               style={{ fontSize: "13px" }}
             />
           </div>
+
           <div>
             <label className="block mb-1.5" style={{ fontSize: "12.5px", fontWeight: 500 }}>{t("password")}</label>
             <input
@@ -160,6 +161,7 @@ export function AddUserModal({ open, onClose, onSuccess }: AddUserModalProps) {
               style={{ fontSize: "13px" }}
             />
           </div>
+
           <div>
             <label className="block mb-1.5" style={{ fontSize: "12.5px", fontWeight: 500 }}>{t("col_role")}</label>
             <select
@@ -172,27 +174,38 @@ export function AddUserModal({ open, onClose, onSuccess }: AddUserModalProps) {
               <option value="client">{t("client")}</option>
             </select>
           </div>
+
           {role === "client" && (
             <div>
-              <label className="block mb-1.5" style={{ fontSize: "12.5px", fontWeight: 500 }}>Company Type</label>
-              <select
-                value={companyTypeId}
-                onChange={(e) => setCompanyTypeId(e.target.value ? Number(e.target.value) : "")}
-                disabled={loadingCompanyTypes}
-                className="w-full px-3 py-2 rounded-xl border border-border bg-background text-foreground placeholder:text-muted-foreground outline-none focus:border-primary transition-colors"
-                style={{ fontSize: "13px" }}
-              >
-                <option value="">
-                  {loadingCompanyTypes ? "Loading company types..." : "Select company type"}
-                </option>
-                {companyTypes.map((companyType) => (
-                  <option key={companyType.id} value={companyType.id}>
-                    {companyType.name}
-                  </option>
-                ))}
-              </select>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block mb-1.5" style={{ fontSize: "12.5px", fontWeight: 500 }}>Company Type</label>
+
+              </div>
+                              <select
+                  value={companyTypeId}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === "new") {
+                      setShowCreateTemplateModal(true);
+                    } else {
+                      setCompanyTypeId(val ? Number(val) : "");
+                    }
+                  }}
+                  disabled={loadingCompanyTypes}
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background text-foreground placeholder:text-muted-foreground outline-none focus:border-primary transition-colors"
+                  style={{ fontSize: "13px" }}
+                >
+                  <option value="">{loadingCompanyTypes ? "Loading company types..." : "Select company type"}</option>
+                  {companyTypes.map((companyType) => (
+                    <option key={companyType.id} value={companyType.id}>
+                      {companyType.name}
+                    </option>
+                  ))}
+                  <option value="new">Create new template…</option>
+                </select>
             </div>
           )}
+
           <div className="flex gap-3 pt-1">
             <button
               type="button"
@@ -206,7 +219,7 @@ export function AddUserModal({ open, onClose, onSuccess }: AddUserModalProps) {
             <button
               type="submit"
               disabled={submitting}
-              className="flex-1 py-2.5 rounded-lg text-white transition-opacity disabled:opacity-50 flex items-center justify-center gap-2"
+              className="flex-1 py-2.5 rounded-lg text-white transition-opacity disabled:opacity-5 flex items-center justify-center gap-2"
               style={{ background: "var(--cs-blue)", fontSize: "13.5px", fontWeight: 500 }}
             >
               {submitting ? (
@@ -220,6 +233,30 @@ export function AddUserModal({ open, onClose, onSuccess }: AddUserModalProps) {
             </button>
           </div>
         </form>
+        {/* Modal for creating a new company type */}
+        <CreateCompanyTypeModal
+          open={showCreateTemplateModal}
+          onClose={() => setShowCreateTemplateModal(false)}
+          companyTypes={companyTypes}
+          selectedCompanyTypeId={typeof companyTypeId === "number" ? companyTypeId : null}
+          setSelectedCompanyTypeId={(id) => {
+            if (typeof id === "function") {
+              const resolved = (id as (prev: number | null) => number | null)(
+                typeof companyTypeId === "number" ? companyTypeId : null,
+              );
+              if (resolved !== null) setCompanyTypeId(resolved);
+            } else if (id !== null) {
+              setCompanyTypeId(id);
+            }
+          }}
+          reloadCompanyTypes={handleTemplateCreated}
+          // optional props
+          templates={[]}
+          setTemplates={() => {}}
+          loadTemplates={() => {}}
+          setSaving={() => {}}
+          setLoadingTemplates={() => {}}
+        />
       </div>
     </div>
   );

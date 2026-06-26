@@ -8,14 +8,7 @@ use App\Models\PermissionModel;
 
 class FolderController extends BaseApiController
 {
-    private function isApiRequest(): bool
-    {
-        $path = $this->request->getUri()->getPath();
-        return str_contains($path, '/api/');
-    }
-
-    // --- ADMIN METHODS --
-
+    // --- ADMIN METHODS ---
 
     public function adminIndex()
     {
@@ -24,8 +17,8 @@ class FolderController extends BaseApiController
         }
 
         $folderModel = new FolderModel();
-        $folders = $folderModel->getFoldersWithCounts();
-        $ownerIds = [];
+        $folders     = $folderModel->getFoldersWithCounts();
+        $ownerIds    = [];
 
         foreach ($folders as $folder) {
             if (! empty($folder->owner_id)) {
@@ -45,8 +38,8 @@ class FolderController extends BaseApiController
 
             foreach ($ownerRows as $owner) {
                 $owners[(int) $owner['id']] = [
-                    'name' => $owner['name'] ?? null,
-                    'role_name' => $owner['role_name'] ?? null,
+                    'name'       => $owner['name'] ?? null,
+                    'role_name'  => $owner['role_name'] ?? null,
                 ];
             }
         }
@@ -54,7 +47,7 @@ class FolderController extends BaseApiController
         $data = [];
         foreach ($folders as $folder) {
             $ownerId = (int) ($folder->owner_id ?? 0);
-            $owner = $owners[$ownerId] ?? null;
+            $owner   = $owners[$ownerId] ?? null;
 
             $data[] = [
                 'id'               => (int) $folder->id,
@@ -63,6 +56,39 @@ class FolderController extends BaseApiController
                 'owner_id'         => $ownerId ?: null,
                 'owner_name'       => $owner['name'] ?? null,
                 'owner_role'       => $owner['role_name'] ?? null,
+                'created_at'       => $folder->created_at,
+                'file_count'       => (int) ($folder->file_count ?? 0),
+                'total_size'       => (int) ($folder->total_size ?? 0),
+            ];
+        }
+
+        return $this->respondSuccess($data);
+    }
+
+    // --- CLIENT-FOLDERS (Admin UI) ---
+
+    public function adminClientFolders(int $clientUserId)
+    {
+        if (session()->get('user_role') !== 'admin') {
+            return $this->respondError('Forbidden', 403);
+        }
+
+        $folderModel = new FolderModel();
+        $folders     = $folderModel->getFoldersWithCounts();
+
+        $data = [];
+        foreach ($folders as $folder) {
+            if ((int) ($folder->owner_id ?? 0) !== $clientUserId) {
+                continue;
+            }
+
+            $data[] = [
+                'id'               => (int) $folder->id,
+                'name'             => $folder->name,
+                'parent_folder_id' => $folder->parent_folder_id ? (int) $folder->parent_folder_id : null,
+                'owner_id'         => (int) ($folder->owner_id ?? 0),
+                'owner_name'       => null,
+                'owner_role'       => 'client',
                 'created_at'       => $folder->created_at,
                 'file_count'       => (int) ($folder->file_count ?? 0),
                 'total_size'       => (int) ($folder->total_size ?? 0),
@@ -84,7 +110,7 @@ class FolderController extends BaseApiController
         }
 
         $folderModel = new FolderModel();
-        $data = [
+        $data         = [
             'name'             => $payload->name,
             'parent_folder_id' => isset($payload->parent_folder_id) ? $payload->parent_folder_id : null,
             'owner_id'         => session()->get('user_id'),
@@ -106,7 +132,7 @@ class FolderController extends BaseApiController
         }
 
         $folderModel = new FolderModel();
-        $folder = $folderModel->find($id);
+        $folder      = $folderModel->find($id);
 
         if (! $folder) {
             return $this->respondError('Folder not found', 404);
@@ -116,15 +142,13 @@ class FolderController extends BaseApiController
             return $this->respondError('Root folders cannot be deleted', 400);
         }
 
-        // Check for subfolders
         $subfolders = $folderModel->where('parent_folder_id', $id)->countAllResults();
         if ($subfolders > 0) {
             return $this->respondError('Cannot delete folder because it contains subfolders', 400);
         }
 
-        // Check for files
         $fileModel = new FileModel();
-        $files = $fileModel->where('folder_id', $id)->countAllResults();
+        $files     = $fileModel->where('folder_id', $id)->countAllResults();
         if ($files > 0) {
             return $this->respondError('Cannot delete folder because it contains files', 400);
         }
@@ -142,14 +166,14 @@ class FolderController extends BaseApiController
         }
 
         $folderModel = new FolderModel();
-        $folder = $folderModel->find($folderId);
+        $folder      = $folderModel->find($folderId);
 
         if (! $folder) {
             return $this->respondError('Folder not found', 404);
         }
 
         $fileModel = new FileModel();
-        $files = $fileModel->where('folder_id', $folderId)->findAll();
+        $files     = $fileModel->where('folder_id', $folderId)->findAll();
 
         $data = [];
         foreach ($files as $file) {
@@ -170,15 +194,15 @@ class FolderController extends BaseApiController
     public function employeeIndex()
     {
         $userId = session()->get('user_id');
-        
-        if (!$userId) {
+
+        if (! $userId) {
             return $this->respondError('Unauthenticated', 401);
         }
 
         $permissionModel = new PermissionModel();
-        $permissions = $permissionModel->where('user_id', $userId)
-                                       ->where('can_view', 1)
-                                       ->findAll();
+        $permissions      = $permissionModel->where('user_id', $userId)
+            ->where('can_view', 1)
+            ->findAll();
 
         if (empty($permissions)) {
             return $this->respondSuccess([]);
@@ -189,7 +213,6 @@ class FolderController extends BaseApiController
         $folderModel = new FolderModel();
         $folders     = $folderModel->getFoldersWithCounts($folderIds);
 
-        // Index folders by id for O(1) lookup while rebuilding the payload.
         $foldersById = [];
         foreach ($folders as $folder) {
             $foldersById[(int) $folder->id] = $folder;
@@ -219,19 +242,21 @@ class FolderController extends BaseApiController
     {
         $userId = session()->get('user_id');
 
-        if (!$userId) {
+        if (! $userId) {
             return $this->respondError('Unauthenticated', 401);
         }
 
         $permissionModel = new PermissionModel();
-        $perm = $permissionModel->getPermission($userId, $folderId);
+        $perm             = $permissionModel->getPermission($userId, $folderId);
+        $canView          = is_array($perm) ? ($perm['can_view'] ?? false) : ($perm->can_view ?? false);
+        $canDownload      = is_array($perm) ? ($perm['can_download'] ?? false) : ($perm->can_download ?? false);
 
-        if (! $perm || ! $perm->can_view) {
+        if (empty($perm) || ! $canView) {
             return $this->respondError('Access denied', 403);
         }
 
         $fileModel = new FileModel();
-        $files = $fileModel->where('folder_id', $folderId)->findAll();
+        $files     = $fileModel->where('folder_id', $folderId)->findAll();
 
         $data = [];
         foreach ($files as $file) {
@@ -241,12 +266,13 @@ class FolderController extends BaseApiController
                 'size'         => (int) $file->size,
                 'type'         => $file->type,
                 'created_at'   => $file->created_at,
-                'can_download' => (bool) $perm->can_download,
+                'can_download' => (bool) $canDownload,
             ];
         }
 
         return $this->respondSuccess($data);
     }
+
     public function employeeStore()
     {
         $userId = session()->get('user_id');
@@ -257,7 +283,6 @@ class FolderController extends BaseApiController
 
         $payload = $this->request->getJSON();
 
-        // Validation
         if (! $payload || empty($payload->name)) {
             return $this->respondError('Name is required', 400);
         }
@@ -266,7 +291,6 @@ class FolderController extends BaseApiController
             return $this->respondError('Parent folder id is required', 400);
         }
 
-        // Employees must NOT be able to create root folders
         if ($payload->parent_folder_id === null) {
             return $this->respondError('Cannot create root folders', 400);
         }
@@ -277,43 +301,40 @@ class FolderController extends BaseApiController
         }
 
         $folderModel = new FolderModel();
-
-        $parent = $folderModel->find($parentFolderId);
+        $parent      = $folderModel->find($parentFolderId);
         if (! $parent) {
             return $this->respondError('Parent folder not found', 404);
         }
 
-        // Permission check
         $permissionModel = new PermissionModel();
-        $perm = $permissionModel->getPermission($userId, $parentFolderId);
+        $perm             = $permissionModel->getPermission($userId, $parentFolderId);
+        $canUpload        = is_array($perm) ? ($perm['can_upload'] ?? false) : ($perm->can_upload ?? false);
 
-        if (! $perm || ! $perm->can_upload) {
+        if (empty($perm) || ! $canUpload) {
             return $this->respondError('You do not have permission to create folders here', 403);
         }
 
-        // Insert folder
         $folderModel->insert([
-            'name' => trim($payload->name),
-            'parent_folder_id' => $parentFolderId,
-            'owner_id' => $userId,
+            'name'               => trim($payload->name),
+            'parent_folder_id'  => $parentFolderId,
+            'owner_id'          => $userId,
         ]);
 
         $newFolderId = (int) $folderModel->getInsertID();
 
-        // Ensure the folder appears in getEmployeeFolders():
-        // employeeIndex() lists folders based on permissions.
         $permissionModel->insert([
-            'user_id' => $userId,
-            'folder_id' => $newFolderId,
-            'can_view' => 1,
-            'can_upload' => 1,
+            'user_id'      => $userId,
+            'folder_id'    => $newFolderId,
+            'can_view'     => 1,
+            'can_upload'   => 1,
             'can_download' => 1,
         ]);
 
         return $this->respondSuccess([
-            'id' => $newFolderId,
-            'name' => trim($payload->name),
+            'id'                => $newFolderId,
+            'name'              => trim($payload->name),
             'parent_folder_id' => $parentFolderId,
         ]);
     }
 }
+

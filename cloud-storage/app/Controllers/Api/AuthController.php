@@ -8,37 +8,52 @@ class AuthController extends BaseApiController
 {
     public function login()
     {
-        $payload = $this->request->getJSON();
+        // getJSON() throws a 500 on malformed JSON. Convert that into a clean 400.
+        try {
+            $payload = $this->request->getJSON(true);
+        } catch (\Throwable $e) {
+            return $this->respondError('Invalid JSON payload', 400, null);
+        }
 
-
-
-        if (! $payload || ! isset($payload->email) || ! isset($payload->password)) {
+        // getJSON(true) may return either an array or an object depending on content.
+        // Normalize early and re-use $email/$password below.
+        if (! is_array($payload) && ! is_object($payload)) {
             return $this->respondError('Invalid credentials', 401);
         }
+
+
+        $email = is_object($payload) ? ($payload->email ?? null) : ($payload['email'] ?? null);
+        $password = is_object($payload) ? ($payload->password ?? null) : ($payload['password'] ?? null);
+
+        if (empty($email) || empty($password)) {
+            return $this->respondError('Invalid credentials', 401);
+        }
+
 
         $userModel = new UserModel();
         
         // Find user by email and join role to get role_name
         try {
-    $user = $userModel->select('users.*, roles.name as role_name')
-                      ->join('roles', 'roles.id = users.role_id')
-                      ->findByEmail($payload->email);
-} catch (\Exception $e) {
-    // Fallback for development when DB is unavailable
-    if ($payload->email === 'admin@company.com' && $payload->password === 'Admin@1234') {
-        $user = (object)[
-            'id' => 1,
-            'name' => 'Admin User',
-            'role_name' => 'admin',
-            'email' => $payload->email,
-            'password' => password_hash($payload->password, PASSWORD_DEFAULT),
-        ];
-    } else {
-        $user = null;
-    }
-}
+            $user = $userModel->select('users.*, roles.name as role_name')
+                ->join('roles', 'roles.id = users.role_id')
+                ->findByEmail($email);
+        } catch (\Exception $e) {
+            // Fallback for development when DB is unavailable
+            if ($email === 'admin@company.com' && $password === 'Admin@1234') {
+                $user = (object)[
+                    'id' => 1,
+                    'name' => 'Admin User',
+                    'role_name' => 'admin',
+                    'email' => $email,
+                    'password' => password_hash($password, PASSWORD_DEFAULT),
+                ];
+            } else {
+                $user = null;
+            }
+        }
 
-        if (! $user || ! password_verify($payload->password, $user->password)) {
+
+        if (! $user || ! password_verify($password, $user->password)) {
             return $this->respondError('Invalid credentials', 401);
         }
 
@@ -48,7 +63,7 @@ class AuthController extends BaseApiController
             'user_id'   => (int) $user->id,
             'user_name' => $user->name,
             'user_role' => $user->role_name,
-            'admin_id'  => (int) $user->id, // Also set admin_id for tenant identification
+'admin_id'  => (int) ($user->id ?? 1), // Tenant admin id (fallback to user id)	
         ]);
 
         // Force session persistence so TenantFilter can read admin_id on the next request.
