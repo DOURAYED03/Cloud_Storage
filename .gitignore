@@ -17,6 +17,9 @@
 # Node / React
 # ========================
 node_modules/
+
+# Local session cookies created by manual cross-tenant tests
+/cloud-storage/tests/cookie*.txt
 /dist/
 /build/
 .env.local
