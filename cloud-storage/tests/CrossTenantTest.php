@@ -1,11 +1,36 @@
 <?php
 // Cross‑Tenant validation script (run via CLI)
 // Requires PHP with curl extension enabled.
-// Adjust credentials below if different.
+// Supply disposable test-account credentials through environment variables.
+// Never commit real account credentials or session cookies.
 
-$baseUrl = 'http://localhost:8081';
-$adminA = ['email' => 'admin_a@example.com', 'password' => 'Secret123'];
-$adminB = ['email' => 'admin_b@example.com', 'password' => 'Secret123'];
+$baseUrl = rtrim(getenv('CLOUD_STORAGE_TEST_BASE_URL') ?: 'http://localhost:8081', '/');
+$adminA = [
+    'email' => getenv('CLOUD_STORAGE_TEST_ADMIN_A_EMAIL') ?: '',
+    'password' => getenv('CLOUD_STORAGE_TEST_ADMIN_A_PASSWORD') ?: '',
+];
+$adminB = [
+    'email' => getenv('CLOUD_STORAGE_TEST_ADMIN_B_EMAIL') ?: '',
+    'password' => getenv('CLOUD_STORAGE_TEST_ADMIN_B_PASSWORD') ?: '',
+];
+
+foreach (['email', 'password'] as $field) {
+    if ($adminA[$field] === '' || $adminB[$field] === '') {
+        fwrite(STDERR, "Set CLOUD_STORAGE_TEST_ADMIN_A_EMAIL/PASSWORD and CLOUD_STORAGE_TEST_ADMIN_B_EMAIL/PASSWORD before running this test.\\n");
+        exit(2);
+    }
+}
+
+$cookieA = tempnam(sys_get_temp_dir(), 'cloud-storage-admin-a-');
+$cookieB = tempnam(sys_get_temp_dir(), 'cloud-storage-admin-b-');
+if ($cookieA === false || $cookieB === false) {
+    fwrite(STDERR, "Could not create temporary cookie jars.\\n");
+    exit(2);
+}
+register_shutdown_function(static function () use ($cookieA, $cookieB): void {
+    @unlink($cookieA);
+    @unlink($cookieB);
+});
 
 function curlRequest($method, $url, $data = null, $cookieFile = null) {
     $ch = curl_init();
@@ -102,14 +127,12 @@ function apiDelete($cookieFile, $fileId) {
 
 // -------------------------------------------------
 // 1. Admin A creates a folder and uploads a file
-$cookieA = __DIR__ . '/cookieA.txt';
 loginAdmin($adminA, $cookieA);
 $folderA = createFolder($cookieA, 'A_folder');
 if (!$folderA) { echo "Failed to create folder for Admin A\n"; exit(1); }
 $fileId = uploadFile($cookieA, $folderA, __DIR__ . '/sample.pdf'); // ensure sample.pdf exists
 
 // 2. Admin B attempts cross‑tenant actions
-$cookieB = __DIR__ . '/cookieB.txt';
 loginAdmin($adminB, $cookieB);
 // Attempt to view folder (web) – will get a redirect or 403 page – we just request the URL
 $folderUrl = $GLOBALS['baseUrl'] . "/admin/folders/show/{$folderA}";
