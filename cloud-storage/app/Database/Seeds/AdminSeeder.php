@@ -8,33 +8,33 @@ class AdminSeeder extends Seeder
 {
     public function run()
     {
-        // Ensure admin role exists (or create it)
         $roleId = $this->ensureAdminRole();
+        $data = [];
 
-        $data = [
-            [
-                'name'       => 'Admin A',
-                'email'      => 'admin_a@example.com',
-                'password'  => password_hash('Secret123', PASSWORD_DEFAULT),
+        foreach (['A', 'B'] as $suffix) {
+            $email = getenv("CLOUD_STORAGE_SEED_ADMIN_{$suffix}_EMAIL") ?: '';
+            $password = getenv("CLOUD_STORAGE_SEED_ADMIN_{$suffix}_PASSWORD") ?: '';
+
+            if ($email === '' || $password === '') {
+                continue;
+            }
+
+            $data[] = [
+                'name'       => "Admin {$suffix}",
+                'email'      => $email,
+                'password'   => password_hash($password, PASSWORD_DEFAULT),
                 'role_id'    => $roleId,
                 'created_at' => date('Y-m-d H:i:s'),
-            ],
-            [
-                'name'       => 'Admin B',
-                'email'      => 'admin_b@example.com',
-                'password'  => password_hash('Secret123', PASSWORD_DEFAULT),
-                'role_id'    => $roleId,
-                'created_at' => date('Y-m-d H:i:s'),
-            ],
-        ];
+            ];
+        }
 
-        // Insert if not already present (prevent duplicates)
         $db = $this->db;
         foreach ($data as $row) {
             $exists = $db->table('users')
                 ->where('email', $row['email'])
                 ->get()
                 ->getNumRows();
+
             if (! $exists) {
                 $db->table('users')->insert($row);
             }
@@ -48,14 +48,16 @@ class AdminSeeder extends Seeder
             ->where('name', 'admin')
             ->get()
             ->getRow();
+
         if ($role) {
             return (int) $role->id;
         }
-        // Create the admin role if missing
+
         $db->table('roles')->insert([
-            'name' => 'admin',
+            'name'        => 'admin',
             'description' => 'System administrator',
         ]);
+
         return (int) $db->insertID();
     }
 }
