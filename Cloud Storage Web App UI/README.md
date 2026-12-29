@@ -1,11 +1,29 @@
+# Cloud Storage — Frontend
 
-  # Cloud Storage Web App UI
+React and Vite user interface for the Cloud Storage application.
 
-  This is a code bundle for Cloud Storage Web App UI. The original project is available at https://www.figma.com/design/Ul5pI967ktBPAzyW15Ntxz/Cloud-Storage-Web-App-UI.
+## Requirements
 
-  ## Running the code
+- Node.js 20 or newer
+- npm
 
-  Run `npm i` to install the dependencies.
+## Development
 
-  Run `npm run dev` to start the development server.
-  
+From this directory:
+
+```bash
+npm ci
+npm run dev
+```
+
+## Production build
+
+```bash
+npm run build
+```
+
+The production bundle is generated in `dist/`.
+
+## Backend
+
+The frontend is maintained separately from the CodeIgniter 4 backend, located in the repository's `cloud-storage/` directory. Configure the frontend API endpoint to match the backend environment before using integrated workflows.
